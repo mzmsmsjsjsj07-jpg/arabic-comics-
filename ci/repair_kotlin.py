@@ -36,3 +36,17 @@ replace_one(
     "intArrayOf(0xFF046EA6.toInt(),0xFF093D83.toInt())",
 )
 print("Applied Kotlin compilation fixes to CR 0.2.0 sources.")
+
+# Prefer Google's official Maven Central mirror to avoid intermittent HTTP 429
+# on GitHub runners; retain Maven Central as a fallback.
+project = Path(sys.argv[1]).resolve()
+settings = project / "settings.gradle.kts"
+source = settings.read_text(encoding="utf-8")
+before = "repositories { google(); mavenCentral() }"
+after = ('repositories { google(); '
+         'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; '
+         'mavenCentral() }')
+if source.count(before) != 2:
+    raise SystemExit("Unexpected Gradle repository declarations")
+settings.write_text(source.replace(before, after), encoding="utf-8")
+print("Configured Google Maven Central mirror before Maven Central.")
