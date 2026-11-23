@@ -36,7 +36,7 @@ jobs:
           assert Path("workspace/ComicBotCrAndroid/settings.gradle.kts").exists()
           print("Extracted Android source")
           PY
-      - name: Apply Kotlin compile fixes and Maven Central mirror
+      - name: Apply validated Kotlin fixes and Maven Central mirror
         run: python3 ci/repair_kotlin.py workspace/ComicBotCrAndroid
       - name: Set up Java 17
         uses: actions/setup-java@v4
