@@ -36,7 +36,7 @@ jobs:
           assert Path("workspace/ComicBotCrAndroid/settings.gradle.kts").exists()
           print("Extracted Android source")
           PY
-      - name: Apply Kotlin compile fixes
+      - name: Apply Kotlin compile fixes and Maven Central mirror
         run: python3 ci/repair_kotlin.py workspace/ComicBotCrAndroid
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -60,9 +60,18 @@ jobs:
       - name: Build debug APK
         working-directory: workspace/ComicBotCrAndroid
         run: gradle --no-daemon --stacktrace :app:assembleDebug
-      - name: Run JVM unit tests
+      - name: Run JVM unit tests (retry transient dependency errors)
         working-directory: workspace/ComicBotCrAndroid
-        run: gradle --no-daemon :app:testDebugUnitTest :comicbot:testDebugUnitTest
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if gradle --no-daemon :app:testDebugUnitTest :comicbot:testDebugUnitTest; then
+              exit 0
+            fi
+            echo "Unit-test attempt $attempt failed; retrying transient dependency errors..."
+            sleep $((10 * attempt))
+          done
+          exit 1
       - name: Upload installable APK
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
