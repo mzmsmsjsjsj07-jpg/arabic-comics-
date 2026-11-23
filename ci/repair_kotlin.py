@@ -46,7 +46,7 @@ before = "repositories { google(); mavenCentral() }"
 after = ('repositories { google(); '
          'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; '
          'mavenCentral() }')
-if source.count(before) != 2:
+if source.count(before) != 1:
     raise SystemExit("Unexpected Gradle repository declarations")
 settings.write_text(source.replace(before, after), encoding="utf-8")
 print("Configured Google Maven Central mirror before Maven Central.")
