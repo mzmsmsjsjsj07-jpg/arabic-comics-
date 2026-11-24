@@ -47,6 +47,8 @@ jobs:
         run: python3 ci/v05_reader_patch.py workspace/ComicBotCrAndroid
       - name: Integrate CR v0.5 background service and bundled model
         run: python3 ci/v05_apply.py workspace/ComicBotCrAndroid
+      - name: Repair v0.5 translation and speech bubble detection
+        run: python3 ci/v06_apply.py workspace/ComicBotCrAndroid
       - name: Restore offline OPUS model cache
         uses: actions/cache@v4
         with:
