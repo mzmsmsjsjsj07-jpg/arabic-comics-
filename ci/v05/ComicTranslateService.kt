@@ -117,15 +117,24 @@ class ComicTranslateService : Service() {
         var pagesWithoutEnglish=0
         var lastError=""
         try {
-            bot=AndroidComicBot(applicationContext,
-                PackagedOpusBackend(applicationContext) { message ->
-                    update(book.id,"working",processed,book.count,painted,errors,message)
-                    notifyStatus(book.title,processed,book.count,message)
-                })
+            val backend=PackagedOpusBackend(applicationContext) { message ->
+                update(book.id,"working",processed,book.count,painted,errors,message)
+                notifyStatus(book.title,processed,book.count,message)
+            }
+            bot=AndroidComicBot(applicationContext,backend)
             analyzer=ResilientPageTranslator(bot)
             update(book.id,"working",0,book.count,0,0,
                 "تهيئة نموذج OPUS-MT الموجود داخل التطبيق…")
             Tasks.await(bot.prepareModel(false))
+            // A successful APK build does not prove that the JNI/ONNX backend
+            // works on a real Android device. Test inference before the comic.
+            update(book.id,"working",0,book.count,0,0,
+                "اختبار تشغيل محرك OPUS-MT على الهاتف…")
+            val sample=Tasks.await(backend.translateEnglishToArabic(
+                "Where did I leave my notebook?"))
+            check(sample.any {it in '\u0621'..'\u064A'}) {
+                "فشل الفحص الداخلي لمترجم OPUS: لم ينتج نصًا عربيًا"
+            }
             for(i in 0 until book.count) {
                 if(cancelled.get() || Thread.currentThread().isInterrupted)break
                 val done=doneFile(book,i)
