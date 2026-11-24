@@ -10,7 +10,19 @@ def once(a,b):
     global s
     if s.count(a)!=1:raise RuntimeError("Unexpected reader source: "+repr(a[:85]))
     s=s.replace(a,b)
-once('view.post {askToTranslate(initial=true)}','refreshProgress()')
+once('view.post {askToTranslate(initial=true)}', '''refreshProgress()
+        status.isClickable=true
+        status.contentDescription="عرض سبب فشل الترجمة أو تقدم العمل"
+        status.setOnClickListener {
+            val state=ComicTranslateService.state(this,book.id)
+            android.app.AlertDialog.Builder(this)
+                .setTitle("تفاصيل حالة الترجمة")
+                .setMessage(state.message.ifBlank{"لم تبدأ الترجمة بعد"}+
+                    "\\nالصفحات: "+state.current+" / "+state.total+
+                    "\\nالصفحات المعربة: "+state.painted+
+                    "\\nعدد الأخطاء: "+state.errors)
+                .setPositiveButton("إغلاق",null).show()
+        }''')
 once('"translated_v04/"','"translated_v05/"')
 a=s.index("    private fun askToTranslate(initial:Boolean) {")
 b=s.index("    private fun toggleArabic() {",a)
