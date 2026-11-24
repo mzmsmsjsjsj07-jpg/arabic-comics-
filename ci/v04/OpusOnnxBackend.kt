@@ -143,7 +143,7 @@ class OpusOnnxBackend(
                                         for(i in 1 until values.size)
                                             if(values[i]>values[best])best=i
                                         if(best==0) {
-                                            val answer=checkNotNull(tokenizer).decodeArabic(generated.toLongArray())
+                                            val answer=decodeGenerated(generated)
                                             check(answer.isNotBlank()){"ترجمة فارغة"}
                                             return@Callable answer
                                         }
@@ -152,7 +152,7 @@ class OpusOnnxBackend(
                                     }
                                 }
                             }
-                            val answer=checkNotNull(tokenizer).decodeArabic(generated.toLongArray())
+                            val answer=decodeGenerated(generated)
                             check(answer.isNotBlank()){"ترجمة فارغة"}
                             answer
                         }
@@ -160,6 +160,17 @@ class OpusOnnxBackend(
                 }
             }
         })
+    }
+
+    /** Some ONNX outputs include UNK or model control IDs. Previously just one
+     * such ID threw and silently discarded translation of the entire page.
+     */
+    private fun decodeGenerated(tokens:List<Long>):String {
+        val clean=tokens.filter { id ->
+            id>1L && id!=4L && id!=62801L && id<62802L
+        }
+        check(clean.isNotEmpty()) {"لم ينتج نموذج OPUS نصًا عربيًا قابلًا للقراءة"}
+        return checkNotNull(tokenizer).decodeArabic(clean.toLongArray())
     }
 
     override fun close() {
