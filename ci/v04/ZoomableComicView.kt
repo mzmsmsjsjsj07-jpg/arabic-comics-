@@ -29,6 +29,8 @@ class ZoomableComicView(context:Context) : View(context) {
     private var offsetY=0f
     private var startX=0f
     private var startY=0f
+    private var lastX=0f
+    private var lastY=0f
     private var moving=false
     private var scaling=false
     private val minSwipe=64f*resources.displayMetrics.density
@@ -113,15 +115,15 @@ class ZoomableComicView(context:Context) : View(context) {
         val src=bitmap ?:return true
         when(event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                startX=event.x;startY=event.y;moving=false;scaling=false
+                startX=event.x;startY=event.y;lastX=event.x;lastY=event.y;moving=false;scaling=false
                 parent?.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_POINTER_DOWN -> {scaling=true;moving=true}
             MotionEvent.ACTION_MOVE -> {
                 if(!pinch.isInProgress && zoom>1.01f && event.pointerCount==1) {
                     // Delta from previous touch coordinate is stored in tags.
-                    val dx=event.x-(getTag(32416) as? Float ?:event.x)
-                    val dy=event.y-(getTag(32417) as? Float ?:event.y)
+                    val dx=event.x-lastX
+                    val dy=event.y-lastY
                     offsetX+=dx;offsetY+=dy
                     clamp(src)
                     invalidate()
@@ -139,11 +141,7 @@ class ZoomableComicView(context:Context) : View(context) {
             }
             MotionEvent.ACTION_CANCEL -> parent?.requestDisallowInterceptTouchEvent(false)
         }
-        if(event.actionMasked==MotionEvent.ACTION_UP||event.actionMasked==MotionEvent.ACTION_CANCEL) {
-            setTag(32416,null);setTag(32417,null)
-        } else if(event.pointerCount==1) {
-            setTag(32416,event.x);setTag(32417,event.y)
-        }
+        if(event.pointerCount==1) {lastX=event.x;lastY=event.y}
         return true
     }
 }
