@@ -66,11 +66,25 @@ object BubbleTextRenderer {
                 } else Color.WHITE
             } else Color.argb(242,249,249,249)
 
-            // The patch is limited to this OCR region; unrelated balloon outlines
-            // and neighboring text regions are not merged.
-            val patch=Paint(Paint.ANTI_ALIAS_FLAG).apply {color=fill;style=Paint.Style.FILL}
-            val rect=RectF(area)
-            canvas.drawRoundRect(rect,5f,5f,patch)
+            // On neutral bubbles, clean only the old dark grayscale ink pixels.
+            // Avoid the rectangle that previously spoiled bubble shapes.
+            if(neutral) {
+                for(i in sample.indices) {
+                    val pixel=sample[i]
+                    val r=(pixel ushr 16) and 255
+                    val g=(pixel ushr 8) and 255
+                    val b=pixel and 255
+                    if(minOf(r,g,b)<215 && maxOf(r,g,b)-minOf(r,g,b)<=30)
+                        sample[i]=fill
+                }
+                out.setPixels(sample,0,area.width(),area.left,area.top,area.width(),area.height())
+            } else {
+                // The fallback remains limited to this one OCR text region.
+                val patch=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color=fill;style=Paint.Style.FILL
+                }
+                canvas.drawRoundRect(RectF(area),5f,5f,patch)
+            }
             val save=canvas.save()
             canvas.translate(area.left+(area.width()-layout.width)*.5f,
                 area.top+(area.height()-layout.height)*.5f)
