@@ -67,21 +67,28 @@ object BubbleTextRenderer {
                 items.any{it!==item && Rect.intersects(it.bounds,area)}) {
                 skipped++;continue
             }
-            // Detect reasonably white speech bubbles. Never draw white boxes over
-            // scenery or colored panels: preserve the original if unsafe.
+            // Use an OCR-border color sample: comic balloons can be pale BLUE,
+            // cream, or gray, not just pure white. Never join adjacent bubbles.
             val pixels=IntArray(area.width()*area.height())
             source.getPixels(pixels,0,area.width(),area.left,area.top,area.width(),area.height())
-            if(PreviewSafety.brightFraction(pixels)<.63) {
-                skipped++;continue
+            val ring=ArrayList<Int>()
+            for(y in 0 until area.height()) {
+                for(x in 0 until area.width()) {
+                    val absoluteX=x+area.left
+                    val absoluteY=y+area.top
+                    if(absoluteX<raw.left || absoluteX>=raw.right ||
+                        absoluteY<raw.top || absoluteY>=raw.bottom) {
+                        ring.add(pixels[y*area.width()+x])
+                    }
+                }
             }
+            val outerTone=BubbleColorPolicy.estimate(ring.toIntArray())
+            val fullTone=BubbleColorPolicy.estimate(pixels)
+            val tone=if(outerTone.usable)outerTone else fullTone
+            if(!tone.usable) {skipped++;continue}
             val layout=fit(text,area.width()-8,area.height()-7)
             if(layout==null) {skipped++;continue}
-            val white=pixels.filter {PreviewSafety.isLightNeutral(it)}
-            val background=if(white.isEmpty()) Color.WHITE else Color.rgb(
-                (white.sumOf { (it ushr 16) and 255 }.toDouble()/white.size).toInt(),
-                (white.sumOf { (it ushr 8) and 255 }.toDouble()/white.size).toInt(),
-                (white.sumOf { it and 255 }.toDouble()/white.size).toInt()
-            )
+            val background=tone.color
             // Erase dark neutral letter pixels ONLY inside the original OCR text
             // bounds. Do not erase the expanded speech balloon border.
             val erase=Rect((raw.left+1).coerceAtLeast(0),(raw.top+1).coerceAtLeast(0),
@@ -95,7 +102,7 @@ object BubbleTextRenderer {
                     val r=(pixel ushr 16) and 255
                     val g=(pixel ushr 8) and 255
                     val b=pixel and 255
-                    if(minOf(r,g,b)<215 && maxOf(r,g,b)-minOf(r,g,b)<=28)
+                    if(BubbleColorPolicy.isInkPixel(pixel,background))
                         ink[i]=background
                 }
                 out.setPixels(ink,0,erase.width(),erase.left,erase.top,erase.width(),erase.height())
