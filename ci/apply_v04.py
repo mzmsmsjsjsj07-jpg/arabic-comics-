@@ -38,5 +38,10 @@ source=source.replace("ML Kit على الجهاز بعد تنزيل النموذ
     "OPUS-MT محلي مستقل للترجمة · ML Kit لا يزال للـOCR فقط")
 source=source.replace("الترجمة التجريبية تحتاج تنزيل نموذج ML Kit مرة واحدة.",
     "يُحمّل OPUS-MT نموذج الإنجليزية والعربية مرة واحدة. OCR ما زال يعتمد على ML Kit.")
+# Keep translation as a reader action rather than a separate main navigation tab.
+source=source.replace('Triple("文","الترجمة",null)',
+    'Triple("▶","استئناف",null)')
+source=source.replace('if(target==null) startActivity(Intent(this@HomeActivity,MainActivity::class.java)) else',
+    'if(target==null) openRecent() else')
 home.write_text(source,"utf8")
 print("CR v0.4 integrated: OPUS MT ONNX translation, book progress, pinch zoom, bubble-only output")
