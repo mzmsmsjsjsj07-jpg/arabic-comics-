@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'CR-ComicBot-UI-0.2.0-Android-Source.zip'
+      - 'ci/**'
       - '.github/workflows/build-apk.yml'
 
 permissions:
