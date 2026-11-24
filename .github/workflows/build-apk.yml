@@ -38,6 +38,8 @@ jobs:
           PY
       - name: Apply validated Kotlin fixes and Maven Central mirror
         run: python3 ci/repair_kotlin.py workspace/ComicBotCrAndroid
+      - name: Integrate instant ComicBot translation and recent-page resume
+        run: python3 ci/ux_v03_patch.py workspace/ComicBotCrAndroid
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
