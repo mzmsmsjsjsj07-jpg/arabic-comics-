@@ -11,6 +11,7 @@ source=Path(__file__).resolve().parent/"v05"
 code=root/"app/src/main/java/dev/comictranslate/cr"
 shutil.copy2(source/"ComicTranslateService.kt",code/"ComicTranslateService.kt")
 shutil.copy2(source/"PackagedOpusBackend.kt",code/"PackagedOpusBackend.kt")
+shutil.copy2(source/"BubbleTextRenderer.kt",code/"BubbleTextRenderer.kt")
 
 reader=code/"ComicReaderActivity.kt"
 s=reader.read_text("utf8")
