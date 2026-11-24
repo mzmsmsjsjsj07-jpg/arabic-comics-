@@ -1,4 +1,4 @@
-name: Build CR ComicBot v0.7 Android APK
+name: Build CR ComicBot v0.8 Android APK
 
 on:
   workflow_dispatch:
@@ -79,6 +79,30 @@ jobs:
         run: python3 ci/v07_reader_patch.py workspace/ComicBotCrAndroid
       - name: Report partial page translations instead of false success
         run: python3 ci/v07_service_patch.py workspace/ComicBotCrAndroid
+      - name: Verify and extract CR v0.8 patch
+        shell: bash
+        run: |
+          python - <<'PYV08'
+          from pathlib import Path
+          import base64, brotli, hashlib, io, tarfile
+          blob=base64.b64decode(Path("ci/v08_bundle.b64").read_text().strip(),validate=True)
+          assert hashlib.sha256(blob).hexdigest()=="c1c7dbd226e45f6c08cf93e3dff0cc16e62027cfea36d26a0db06d599fae3a69"
+          with tarfile.open(fileobj=io.BytesIO(brotli.decompress(blob)),mode="r:") as tf:
+              entries=tf.getmembers()
+              assert len(entries)==6
+              for member in entries:
+                  path=Path(member.name)
+                  assert member.isfile() and path.parts[0]=="ci" and ".." not in path.parts
+                  path.parent.mkdir(parents=True,exist_ok=True)
+                  path.write_bytes(tf.extractfile(member).read())
+          print("Verified six CR 0.8 source patches")
+          PYV08
+      - name: Add high-resolution tiled OCR and safer Arabic typesetting
+        run: python3 ci/v08_apply.py workspace/ComicBotCrAndroid
+      - name: Add CDisplay-style animated swipe navigation
+        run: python3 ci/v08_reader_patch.py workspace/ComicBotCrAndroid
+      - name: Reprocess old incomplete translations
+        run: python3 ci/v08_service_patch.py workspace/ComicBotCrAndroid
       - name: Restore offline OPUS model cache
         uses: actions/cache@v4
         with:
@@ -120,6 +144,6 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: CR-ComicBot-v0.7-debug-APK
+          name: CR-ComicBot-v0.8-debug-APK
           path: workspace/ComicBotCrAndroid/app/build/outputs/apk/debug/*.apk
           if-no-files-found: warn
