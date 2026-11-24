@@ -13,7 +13,6 @@ import android.os.Build
 import android.os.IBinder
 import com.google.android.gms.tasks.Tasks
 import dev.comictranslate.bot.android.AndroidComicBot
-import dev.comictranslate.bot.android.ComicPageAnalyzer
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -67,7 +66,7 @@ class ComicTranslateService : Service() {
     }
     private var bookId=""
     private lateinit var bot:AndroidComicBot
-    private lateinit var analyzer:ComicPageAnalyzer
+    private lateinit var analyzer:ResilientPageTranslator
 
     override fun onBind(intent:Intent?):IBinder?=null
 
@@ -115,13 +114,15 @@ class ComicTranslateService : Service() {
         var painted=0
         var errors=0
         var processed=0
+        var pagesWithoutEnglish=0
+        var lastError=""
         try {
             bot=AndroidComicBot(applicationContext,
                 PackagedOpusBackend(applicationContext) { message ->
                     update(book.id,"working",processed,book.count,painted,errors,message)
                     notifyStatus(book.title,processed,book.count,message)
                 })
-            analyzer=ComicPageAnalyzer(bot)
+            analyzer=ResilientPageTranslator(bot)
             update(book.id,"working",0,book.count,0,0,
                 "تهيئة نموذج OPUS-MT الموجود داخل التطبيق…")
             Tasks.await(bot.prepareModel(false))
@@ -130,25 +131,58 @@ class ComicTranslateService : Service() {
                 val done=doneFile(book,i)
                 val target=translatedFile(book,i)
                 try {
-                    if(!done.exists()) {
+                    // Do not trust stale "no-safe-bubbles" markers from v0.5!
+                    // They were written even when every Arabic balloon was rejected.
+                    val marker=if(done.exists())done.readText().trim() else ""
+                    if(target.exists() && marker=="translated") {
+                        painted++
+                    } else if(marker=="no-english-v06") {
+                        pagesWithoutEnglish++
+                    } else {
+                        if(done.exists())done.delete()
                         val src=ComicLibrary.page(applicationContext,book,i,2600)
                         try {
-                            val regions=Tasks.await(analyzer.analyze(src))
-                            if(regions.isNotEmpty()) {
-                                val outcome=BubbleTextRenderer.render(src,regions)
-                                if(outcome.painted>0) {
-                                    writePng(outcome.bitmap,target)
-                                    painted++
+                            val currentPage=i+1
+                            val result=analyzer.analyze(src,{cancelled.get()}) { finished,total ->
+                                if(finished==1 || finished%3==0 || finished==total) {
+                                    val msg="ترجمة فقاعات صفحة "+currentPage+"/"+book.count+
+                                        " · "+finished+"/"+total
+                                    update(book.id,"working",i,book.count,painted,errors,msg)
+                                    notifyStatus(book.title,i,book.count,msg)
                                 }
-                                if(outcome.bitmap!==src)outcome.bitmap.recycle()
                             }
-                            done.writeText(if(target.exists())"translated" else "no-safe-bubbles")
+                            if(result.detected==0) {
+                                done.writeText("no-english-v06",Charsets.UTF_8)
+                                pagesWithoutEnglish++
+                            } else if(result.translated==0) {
+                                throw IllegalStateException(
+                                    "تم العثور على "+result.detected+" نصوص، لكن لم تنجح أي ترجمة. "+
+                                    (result.firstFailure?:"تحقق من محرك OPUS"))
+                            } else {
+                                val picture=BubbleTextRenderer.render(src,result.candidates)
+                                try {
+                                    if(picture.painted==0) {
+                                        throw IllegalStateException("تُرجمت "+result.translated+
+                                            " فقاعة، لكن لم يمكن تنظيف موضعها داخل الصورة. "+
+                                            "لم تُحفظ الصفحة كأنها مترجمة.")
+                                    }
+                                    writePng(picture.bitmap,target)
+                                    done.writeText("translated",Charsets.UTF_8)
+                                    painted++
+                                } finally {
+                                    if(picture.bitmap!==src) picture.bitmap.recycle()
+                                }
+                            }
                         } finally {src.recycle()}
-                    } else if(target.exists()) painted++
+                    }
                 } catch(error:Exception) {
+                    if(cancelled.get()) break
                     errors++
-                    update(book.id,"working",i,book.count,painted,errors,
-                        "تعذر تعريب صفحة "+(i+1)+": "+(error.localizedMessage?:"خطأ"))
+                    val reason=(error.cause?.localizedMessage?:error.localizedMessage?:
+                        error.javaClass.simpleName).take(230)
+                    lastError="صفحة "+(i+1)+": "+reason
+                    update(book.id,"working",i,book.count,painted,errors,lastError)
+                    notifyStatus(book.title,i,book.count,lastError)
                 }
                 processed=i+1
                 val message="ترجمة الصفحات "+processed+" / "+book.count+
@@ -157,11 +191,21 @@ class ComicTranslateService : Service() {
                 notifyStatus(book.title,processed,book.count,message)
             }
             val finished=!cancelled.get() && processed==book.count
-            val result=if(finished) "finished" else "paused"
-            val message=if(finished)
-                "اكتمل فحص "+processed+" صفحة؛ "+painted+
-                    " صفحة معربة. افتح القصة واضغط «عرض العربية»."
-                else "توقفت الترجمة؛ احتُفظ بالصفحات المعربة ويمكن استكمالها"
+            val result=when {
+                !finished -> "paused"
+                painted==0 && errors>0 -> "failed"
+                painted==0 -> "finished"
+                else -> "finished"
+            }
+            val message=when {
+                result=="paused" -> "توقفت الترجمة؛ احتُفظ بالصفحات المعربة ويمكن استكمالها"
+                painted==0 && errors>0 -> "فشل تعريب الصفحات. "+lastError+
+                    " · اضغط ترجمة لإعادة المحاولة"
+                painted==0 -> "لم يعثر OCR على نصوص إنجليزية قابلة للترجمة في هذه الصفحات"
+                errors>0 -> "تم تعريب "+painted+" صفحة من "+book.count+
+                    "، وتعذر تعريب "+errors+". "+lastError
+                else -> "اكتمل تعريب "+painted+" صفحة. افتح القصة واضغط «عرض العربية»."
+            }
             update(book.id,result,processed,book.count,painted,errors,message)
             notificationManager.notify(NOTIFICATION_ID,
                 makeNotification(book.title,processed,book.count,message,ongoing=false))
