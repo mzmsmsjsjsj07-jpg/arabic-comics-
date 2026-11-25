@@ -1,4 +1,4 @@
-name: Build CR ComicBot v0.9 Android APK
+name: Build CR ComicBot v0.9.1 Android APK
 
 on:
   workflow_dispatch:
@@ -129,6 +129,26 @@ jobs:
         run: python3 ci/v09_reader_patch.py workspace/ComicBotCrAndroid
       - name: Verify residual English and redo partial translations
         run: python3 ci/v09_service_patch.py workspace/ComicBotCrAndroid
+      - name: Verify and unpack CR v0.9.1 reliability patch
+        shell: bash
+        run: |
+          python - <<'PY091'
+          from pathlib import Path
+          import base64,brotli,hashlib,io,tarfile
+          p=base64.b64decode(Path('ci/v091_bundle.b64').read_text().strip(),validate=True)
+          assert hashlib.sha256(p).hexdigest()=='7f8e9750fed546a3ed20d37341023fc7795af27737371d0ab10d9b3c81d6fbad'
+          with tarfile.open(fileobj=io.BytesIO(brotli.decompress(p)),mode='r:') as archive:
+              items=archive.getmembers()
+              assert len(items)==8
+              for item in items:
+                  target=Path(item.name)
+                  assert item.isfile() and target.parts[0]=='ci' and '..' not in target.parts
+                  target.parent.mkdir(parents=True,exist_ok=True)
+                  target.write_bytes(archive.extractfile(item).read())
+          print('CR 0.9.1 source integrity verified')
+          PY091
+      - name: Install indexed CBZ paging and more accurate OCR/page status
+        run: python3 ci/v091_apply.py workspace/ComicBotCrAndroid
       - name: Restore offline OPUS model cache
         uses: actions/cache@v4
         with:
@@ -178,6 +198,6 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: CR-ComicBot-v0.9-debug-APK
+          name: CR-ComicBot-v0.9.1-debug-APK
           path: workspace/ComicBotCrAndroid/app/build/outputs/apk/debug/*.apk
           if-no-files-found: warn
