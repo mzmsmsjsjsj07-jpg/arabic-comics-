@@ -36,3 +36,6 @@ Replaces single-center-pixel rejection with 20/25 central mask samples, at least
 
 ## 0.9.12 colored balloons
 Adds light saturated backgrounds, seed-relative color boundaries, uniform-background verification and relative text contrast. Six color-policy assertions added; CI and real page validation pending. Dark/reversed and open balloons remain unsupported. Heuristic, not a learned segmentation model.
+
+## 0.9.13 dark balloons
+Separate dark components, require OCR evidence rather than blind crop proposals, reverse glyph contrast and use white Arabic text on dark backgrounds. Six unit assertions added; full image and Android OCR recall remain unverified. Open balloons remain unsupported.
