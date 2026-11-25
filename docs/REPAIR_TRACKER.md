@@ -69,3 +69,6 @@ Reuse encoder output tensor within its owning result scope, close SessionOptions
 
 ## Reader bitmap memory maintenance (0.9.20)
 Adapt combined cache budget to JVM heap (one sixth, clamped to 8–96 MiB), discard outdated queued prefetch tasks, clear caches on memory-pressure callback and reader destruction. Do not manually recycle displayed bitmaps. Translation resolution unchanged. This budget covers cache entries only, not native model memory, displayed bitmaps or temporary decoding. CI and device memory profiling pending.
+
+## Reader display responsiveness (0.9.20)
+Move uncached translated PNG decoding to a dedicated serial executor, reuse cached bitmaps immediately, guard results with page/navigation token and reader lifetime, and avoid deleting an existing translation on temporary decode failure. No changes to translation output. CI and swipe/device latency testing pending.
