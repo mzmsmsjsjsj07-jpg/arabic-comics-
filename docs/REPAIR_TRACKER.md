@@ -39,3 +39,6 @@ Adds light saturated backgrounds, seed-relative color boundaries, uniform-backgr
 
 ## 0.9.13 dark balloons
 Separate dark components, require OCR evidence rather than blind crop proposals, reverse glyph contrast and use white Arabic text on dark backgrounds. Six unit assertions added; full image and Android OCR recall remain unverified. Open balloons remain unsupported.
+
+## 0.9.14 small outline gaps
+Adds virtual barriers for 1–3 pixel light gaps between supported dark segments at detector resolution. Preserves original bitmap and existing mask/OCR safety checks. Eight assertions added, pending CI. Wide openings, completely borderless captions and real-page recall remain unverified. Potential false splits must be checked on real pages.
