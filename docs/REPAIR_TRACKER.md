@@ -48,3 +48,6 @@ Accept bounded, dense rectangular flat-color regions touching exactly one page e
 
 ## 0.9.16 mask audit
 0.9.13–0.9.15 normal CI builds succeeded (45695935617, 45696590855, 45697493357). Audit of resolved 0.9.15 mask identified unrestricted hole filling. Limit filled enclosed holes to max(24, 8% of owned area) and retain margin around larger holes. Seven assertions executed successfully with local Kotlin on modified resolved source; integrated CI and real-page testing pending. Heuristic may reject oversized glyphs or dense connected text, and does not distinguish all small artwork from glyphs. No claim of complete segmentation.
+
+## 0.9.17 translation completeness
+0.9.16 normal CI passed (45698762553). Reject decoder outputs without EOS; retry only token-limit failures by splitting words in order. Remove silent input character truncation. Four regression tests added; execution pending. This prevents one silent truncation path, not all semantic omissions; real dialogue evaluation remains required.
