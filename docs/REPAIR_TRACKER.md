@@ -8,7 +8,7 @@ Baseline: 0.9.8, successful CI run 45656376887 (Kotlin unit tests, release packa
 | CR-02 | P0 | Persistent signing | Blocked on secret provisioning | Same certificate fingerprint on successive builds; upgrade install succeeds without data loss |
 | CR-03 | P0 | PaddleOCR inference | Synthetic CPU gate passed 6/6 (run 45659114375); Android gate added, pending | Detector sees each synthetic line, recognizer reads baseline text; then measure real-page recall |
 | CR-04 | P0 | Baberu Android inference | Python smoke passed; direct Android inference test added, pending | Actual Kotlin ONNX runs on device without fallback, with expected transcription |
-| CR-05 | P0 | Speech-balloon segmentation | Partial | Annotated balloon coverage and no overlap with adjacent panels |
+| CR-05 | P0 | Speech-balloon segmentation | 0.9.9: OCR-backed large balloon policy; 9 local policy assertions passed; CI and real-page tests pending | Annotated balloon coverage and no overlap with adjacent panels |
 | CR-06 | P0 | Ink removal | Partial | No changed pixels outside approved mask; no missed original letters |
 | CR-07 | P1 | Full-dialogue translation | Partial | All known lines accounted for; translation preserves meaning and negation |
 | CR-08 | P1 | Arabic RTL and typography | Partial | Fits balloon, readable, no overflow; visual review |
