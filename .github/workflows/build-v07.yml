@@ -123,6 +123,8 @@ jobs:
           PYV09
       - name: Integrate speech-balloon detection and grouped OCR
         run: python3 ci/v09_apply.py workspace/ComicBotCrAndroid
+      - name: Include small speech bubbles from Issue 11 regression
+        run: python3 ci/v09_mask_tuning.py workspace/ComicBotCrAndroid
       - name: Fix animated page turns and cache usage
         run: python3 ci/v09_reader_patch.py workspace/ComicBotCrAndroid
       - name: Verify residual English and redo partial translations
