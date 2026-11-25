@@ -66,3 +66,6 @@ On Baberu allocation or inference OOM, disable specialist for the current OCR in
 
 ## OPUS memory maintenance (0.9.20)
 Reuse encoder output tensor within its owning result scope, close SessionOptions, and release partially initialized sessions and tokenizer on initialization failure. Close all model handles even if one close throws. No model or decoding changes. Compilation, output equivalence and measured memory remain pending.
+
+## Reader bitmap memory maintenance (0.9.20)
+Adapt combined cache budget to JVM heap (one sixth, clamped to 8–96 MiB), discard outdated queued prefetch tasks, clear caches on memory-pressure callback and reader destruction. Do not manually recycle displayed bitmaps. Translation resolution unchanged. This budget covers cache entries only, not native model memory, displayed bitmaps or temporary decoding. CI and device memory profiling pending.
