@@ -33,3 +33,6 @@ CI 45666005259: unit tests, APK assembly and signature checks passed. Emulator t
 
 ## 0.9.11 balloon ownership
 Replaces single-center-pixel rejection with 20/25 central mask samples, at least 47/81 overall samples, 72% bounding overlap and an ambiguity margin. Rendering retains the existing safe-mask checks. Seven unit assertions added, not yet executed. No change to colored/open balloon support.
+
+## 0.9.12 colored balloons
+Adds light saturated backgrounds, seed-relative color boundaries, uniform-background verification and relative text contrast. Six color-policy assertions added; CI and real page validation pending. Dark/reversed and open balloons remain unsupported. Heuristic, not a learned segmentation model.
