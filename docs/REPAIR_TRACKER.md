@@ -54,3 +54,6 @@ Accept bounded, dense rectangular flat-color regions touching exactly one page e
 
 ## 0.9.18 context-preserving retry
 0.9.17 CI passed (45700560788). Keep whole-dialogue inference as the first attempt. When token limits force a split, prefer balanced sentence or clause boundaries and avoid common abbreviation breaks. Four additional regression tests added, pending CI. This improves segmentation only; semantic translation quality is not yet measured, and the OPUS model remains unchanged.
+
+## 0.9.19 Arabic typography
+Uses system sans-serif-medium with Arabic locale, adaptive safe-rectangle inset, balanced line breaking, font padding and increased line spacing. Layout scoring favors balanced lines while retaining readable font size. Six policy assertions added, execution pending. No external font bundled; font appearance varies by Android device. Actual visual review and full page tests remain necessary.
