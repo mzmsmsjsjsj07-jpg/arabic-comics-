@@ -28,6 +28,7 @@ class EnglishPageOcr(context:Context):AutoCloseable {
     private val worker=Executors.newSingleThreadExecutor()
     private var paddle:PaddleOCR?=null
     private var baberu:BaberuReader?=null
+    private var specialistDisabled=false
     @Synchronized private fun engine():PaddleOCR {
         paddle?.let {return it}
         check(OpenCVLoader.initLocal()) {"تعذر تشغيل OpenCV"}
@@ -96,8 +97,18 @@ class EnglishPageOcr(context:Context):AutoCloseable {
 
     /** The specialist receives only one balloon crop, never the full page. */
     @Synchronized fun readDialogue(bitmap:Bitmap):String {
-        val reader=baberu ?: BaberuReader(app).also {baberu=it}
-        return reader.read(bitmap)
+        if(specialistDisabled)return ""
+        val reader=try {baberu ?: BaberuReader(app).also {baberu=it}}
+        catch(error:OutOfMemoryError) {specialistDisabled=true;throw error}
+        return try {
+            reader.read(bitmap)
+        } catch (error:OutOfMemoryError) {
+            // Release native sessions before the caller falls back to Paddle.
+            specialistDisabled=true
+            baberu=null
+            reader.close()
+            throw error
+        }
     }
 
     override fun close() {

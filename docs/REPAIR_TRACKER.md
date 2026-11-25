@@ -60,3 +60,6 @@ Uses system sans-serif-medium with Arabic locale, adaptive safe-rectangle inset,
 
 ## 0.9.20 translation performance
 Bounded 128-entry in-memory LRU of exact input / complete successful output, on the existing single translation worker; clear on close. No OCR quality reductions, no cross-session persistent cache, no page-render cache invalidation because output is unchanged. Unit tests for repeat calls, eviction, case-sensitive inputs, and failures added; CI pending. Actual speedup depends on repeated dialogues and is not benchmarked.
+
+## Memory-pressure recovery (0.9.20 maintenance)
+On Baberu allocation or inference OOM, disable specialist for the current OCR instance; close loaded native sessions on inference OOM, preserve existing Paddle fallback. No measured RAM savings or device verification yet. Previous three builds still running when changed.
