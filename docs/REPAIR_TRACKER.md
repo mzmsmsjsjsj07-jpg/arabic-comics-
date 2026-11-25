@@ -45,3 +45,6 @@ Adds virtual barriers for 1–3 pixel light gaps between supported dark segments
 
 ## 0.9.15 clipped caption candidates
 Accept bounded, dense rectangular flat-color regions touching exactly one page edge, with OCR evidence and existing uniformity/ownership/safe-rendering checks. No blind scanning for these regions. Six policy assertions added, execution pending. Text directly on artwork or with no distinguishable background remains unresolved; full-page real-image and Android tests are still needed.
+
+## 0.9.16 mask audit
+0.9.13–0.9.15 normal CI builds succeeded (45695935617, 45696590855, 45697493357). Audit of resolved 0.9.15 mask identified unrestricted hole filling. Limit filled enclosed holes to max(24, 8% of owned area) and retain margin around larger holes. Seven assertions executed successfully with local Kotlin on modified resolved source; integrated CI and real-page testing pending. Heuristic may reject oversized glyphs or dense connected text, and does not distinguish all small artwork from glyphs. No claim of complete segmentation.
