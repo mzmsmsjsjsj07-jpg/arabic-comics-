@@ -22,4 +22,23 @@ class CompleteDialogueTest {
     fun unrelatedFailureIsNotRetried() {
         CompleteDialogue.translate("one two"){error("model unavailable")}
     }
+
+    @Test fun prefersSentenceBoundary() {
+        assertEquals(3,CompleteDialogue.splitPoint("I am here. Do not leave now please".split(' ')))
+    }
+    @Test fun prefersClauseOverArbitraryWordSplit() {
+        assertEquals(3,CompleteDialogue.splitPoint("If you can, please come home soon".split(' ')))
+    }
+    @Test fun abbreviationIsNotSentenceEnd() {
+        assertEquals(4,CompleteDialogue.splitPoint("We met Dr. Smith at the old house".split(' ')))
+    }
+    @Test fun punctuationAndOrderSurviveRetry() {
+        val input="I am here. Do not leave now please"
+        val result=CompleteDialogue.translate(input){s->
+            if(s.split(' ').size>5)throw TranslationLimitException("limit")
+            s
+        }
+        assertEquals(input,result)
+    }
+
 }
