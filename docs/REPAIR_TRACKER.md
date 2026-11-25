@@ -30,3 +30,6 @@ Order: stabilize packaging (01–02), prove engines (03–04), verify geometry a
 
 ## 0.9.10 validation update
 CI 45666005259: unit tests, APK assembly and signature checks passed. Emulator test timed out before any test result; device verification remains open. Emulator now uses bounded ADB commands, explicit boot diagnostics and manual workflow dispatch to avoid blocking normal builds. No translation-engine changes in this step.
+
+## 0.9.11 balloon ownership
+Replaces single-center-pixel rejection with 20/25 central mask samples, at least 47/81 overall samples, 72% bounding overlap and an ambiguity margin. Rendering retains the existing safe-mask checks. Seven unit assertions added, not yet executed. No change to colored/open balloon support.
