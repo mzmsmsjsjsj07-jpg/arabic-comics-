@@ -63,3 +63,6 @@ Bounded 128-entry in-memory LRU of exact input / complete successful output, on 
 
 ## Memory-pressure recovery (0.9.20 maintenance)
 On Baberu allocation or inference OOM, disable specialist for the current OCR instance; close loaded native sessions on inference OOM, preserve existing Paddle fallback. No measured RAM savings or device verification yet. Previous three builds still running when changed.
+
+## OPUS memory maintenance (0.9.20)
+Reuse encoder output tensor within its owning result scope, close SessionOptions, and release partially initialized sessions and tokenizer on initialization failure. Close all model handles even if one close throws. No model or decoding changes. Compilation, output equivalence and measured memory remain pending.
