@@ -1,4 +1,4 @@
-name: Build CR ComicBot v0.9.1 Android APK
+name: Build CR ComicBot v0.9.2 Android APK
 
 on:
   workflow_dispatch:
@@ -149,6 +149,8 @@ jobs:
           PY091
       - name: Install indexed CBZ paging and more accurate OCR/page status
         run: python3 ci/v091_apply.py workspace/ComicBotCrAndroid
+      - name: Apply CR 0.9.2 mask and OCR regression fixes
+        run: python3 ci/v092_apply.py workspace/ComicBotCrAndroid
       - name: Restore offline OPUS model cache
         uses: actions/cache@v4
         with:
@@ -186,7 +188,7 @@ jobs:
       - name: Export resolved Kotlin source for Issue 11 regression review
         uses: actions/upload-artifact@v4
         with:
-          name: CR-v09-compiled-source-review
+          name: CR-v092-compiled-source-review
           path: |
             workspace/ComicBotCrAndroid/app/src/main/java/dev/comictranslate/cr
             workspace/ComicBotCrAndroid/comicbot/src/main/java/dev/comictranslate/bot
@@ -198,6 +200,6 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: CR-ComicBot-v0.9.1-debug-APK
+          name: CR-ComicBot-v0.9.2-debug-APK
           path: workspace/ComicBotCrAndroid/app/build/outputs/apk/debug/*.apk
           if-no-files-found: warn
