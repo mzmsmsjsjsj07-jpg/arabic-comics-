@@ -161,6 +161,8 @@ jobs:
           python ci/ocr_regression_gate.py workspace/ComicBotCrAndroid audit/ocr-regression.json
       - name: Apply CR 0.9.8 balloon cleanup and layout
         run: python3 ci/v098_balloon_repair.py workspace/ComicBotCrAndroid
+      - name: Add Android OCR integration regression tests
+        run: python ci/android_ocr_test_setup.py workspace/ComicBotCrAndroid
       - name: Restore offline OPUS model cache
         uses: actions/cache@v4
         with:
@@ -286,4 +288,19 @@ jobs:
         with:
           name: CR-v098-installation-diagnostics
           path: dist/*.txt
+          if-no-files-found: warn
+      - name: Run real Android offline OCR and balloon tests
+        shell: bash
+        timeout-minutes: 30
+        run: bash ci/android_ocr_test.sh
+      - name: Upload Android regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CR-v098-Android-regression
+          path: |
+            audit/emulator.log
+            audit/device-log.txt
+            workspace/ComicBotCrAndroid/app/build/outputs/androidTest-results/
+            workspace/ComicBotCrAndroid/app/build/reports/androidTests/
           if-no-files-found: warn
