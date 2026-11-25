@@ -155,7 +155,7 @@ jobs:
         run: python3 ci/v094_install_fix.py workspace/ComicBotCrAndroid
       - name: Install specialized offline comic OCR
         run: |
-          python -m pip install --quiet huggingface_hub onnxruntime==1.23.2 pillow
+          python -m pip install --quiet onnxruntime==1.23.2 pillow
           python ci/v097_install.py workspace/ComicBotCrAndroid
           python ci/v097_smoke.py workspace/ComicBotCrAndroid
       - name: Restore offline OPUS model cache

@@ -98,12 +98,29 @@ for name in ("ComicTranslateService.kt","ComicReaderActivity.kt"):
     p=app/name
     p.write_text(p.read_text().replace("v092","v097"))
 # Download every required model during CI, not on the user's phone.
-from huggingface_hub import hf_hub_download
+from urllib.parse import quote
 def get(repo,rev,name,dest):
-    file=hf_hub_download(repo_id=repo,revision=rev,filename=name)
+    # Request identity encoding. Do not use the httpx2 Brotli decoder:
+    # the earlier source-bundle stage deliberately pins Brotli 1.1.0.
+    url="https://huggingface.co/"+quote(repo,safe="/")+"/resolve/"+quote(rev,safe="")+"/"+quote(name,safe="/")
     dest.parent.mkdir(parents=True,exist_ok=True)
-    shutil.copyfile(file,dest)
-    assert dest.stat().st_size>0
+    temp=dest.with_name(dest.name+".part")
+    try:
+        subprocess.run(["curl","--fail","--location","--silent","--show-error",
+            "--retry","4","--retry-delay","2","--connect-timeout","30",
+            "--max-time","600","--header","Accept-Encoding: identity",
+            "--output",str(temp),url],check=True)
+        assert temp.stat().st_size>0, f"Empty download: {name}"
+        with temp.open("rb") as f:
+            header=f.read(256)
+        assert not header.startswith(b"version https://git-lfs.github.com/spec/"),f"Git LFS pointer instead of {name}"
+        assert not header.lstrip().lower().startswith((b"<!doctype html",b"<html")),f"HTML instead of {name}"
+        if name.endswith(".onnx"):
+            assert temp.stat().st_size>1024,f"Invalid ONNX size: {name}"
+        temp.replace(dest)
+        print(f"Verified download: {repo}/{name} ({dest.stat().st_size} bytes)",flush=True)
+    finally:
+        temp.unlink(missing_ok=True)
 for part in ("det","rec"):
     repo="PaddlePaddle/PP-OCRv6_small_"+part+"_onnx"
     get(repo,"main","inference.onnx",assets/"models"/part/"inference.onnx")
