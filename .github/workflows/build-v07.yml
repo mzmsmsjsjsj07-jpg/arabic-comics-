@@ -155,9 +155,10 @@ jobs:
         run: python3 ci/v094_install_fix.py workspace/ComicBotCrAndroid
       - name: Install specialized offline comic OCR
         run: |
-          python -m pip install --quiet onnxruntime==1.23.2 pillow
+          python -m pip install --quiet onnxruntime==1.23.2 pillow PyYAML
           python ci/v097_install.py workspace/ComicBotCrAndroid
           python ci/v097_smoke.py workspace/ComicBotCrAndroid
+          python ci/ocr_regression_gate.py workspace/ComicBotCrAndroid audit/ocr-regression.json
       - name: Apply CR 0.9.8 balloon cleanup and layout
         run: python3 ci/v098_balloon_repair.py workspace/ComicBotCrAndroid
       - name: Restore offline OPUS model cache
@@ -206,6 +207,7 @@ jobs:
         working-directory: workspace/ComicBotCrAndroid
         run: gradle --no-daemon --stacktrace :app:assembleRelease
       - name: Align sign and verify production APK
+        id: signing
         shell: bash
         env:
           CR_KEYSTORE_B64: ${{ secrets.CR_SIGNING_KEYSTORE_B64 }}
@@ -219,7 +221,11 @@ jobs:
           ks="$RUNNER_TEMP/cr-signing.p12"
           if [ -n "$CR_KEYSTORE_B64" ] && [ -n "$CR_KEYSTORE_PASSWORD" ]; then
             printf '%s' "$CR_KEYSTORE_B64" | base64 --decode > "$ks"
+            echo "mode=stable" >> "$GITHUB_OUTPUT"
+            echo "stable" > dist/signing-mode.txt
           else
+            echo "mode=test-only" >> "$GITHUB_OUTPUT"
+            echo "test-only; not upgrade-compatible" > dist/signing-mode.txt
             export CR_KEYSTORE_PASSWORD="$(openssl rand -hex 24)"
             keytool -genkeypair -storetype PKCS12 -keystore "$ks" -storepass "$CR_KEYSTORE_PASSWORD" -keypass "$CR_KEYSTORE_PASSWORD" -alias cr-release -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=CR ComicBot Release"
             echo "::warning::No persistent signing key configured; this build uses an isolated signing key."
@@ -236,15 +242,48 @@ jobs:
           if grep -q 'application-debuggable' dist/package-info.txt; then echo "Unexpected debuggable build"; exit 1; fi
           sha256sum dist/CR-ComicBot-v0.9.8.apk > dist/SHA256SUMS.txt
           rm -f "$ks"
-      - name: Upload verified production APK
+      - name: Verify bundled offline OCR assets
+        shell: bash
+        run: |
+          python - <<'PY'
+          import zipfile
+          from pathlib import Path
+          apk=Path("dist/CR-ComicBot-v0.9.8.apk")
+          required=["assets/models/det/inference.onnx","assets/models/rec/inference.onnx",
+                    "assets/models/rec/inference.yml","assets/baberu/vision_int4.onnx",
+                    "assets/baberu/decoder_prefill_int8.onnx","assets/baberu/decoder_step_int8.onnx",
+                    "assets/baberu/vocab.json"]
+          with zipfile.ZipFile(apk) as z:
+              assert z.testzip() is None
+              for name in required:
+                  assert z.getinfo(name).file_size>0,name
+                  print(name,z.getinfo(name).file_size)
+          PY
+      - name: Upload upgrade-ready APK
+        if: steps.signing.outputs.mode == 'stable'
         uses: actions/upload-artifact@v4
         with:
-          name: CR-ComicBot-v0.9.8-verified-APK
+          name: CR-ComicBot-v0.9.8-stable-APK
           path: dist/CR-ComicBot-v0.9.8.apk
           if-no-files-found: error
+      - name: Upload isolated test APK
+        if: steps.signing.outputs.mode == 'test-only'
+        uses: actions/upload-artifact@v4
+        with:
+          name: CR-ComicBot-v0.9.8-TEST-ONLY-APK
+          path: dist/CR-ComicBot-v0.9.8.apk
+          if-no-files-found: error
+      - name: Upload OCR regression report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CR-v098-OCR-regression
+          path: audit/ocr-regression.json
+          if-no-files-found: warn
       - name: Upload installation diagnostics
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: CR-v098-installation-diagnostics
           path: dist/*.txt
-          if-no-files-found: error
+          if-no-files-found: warn

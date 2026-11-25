@@ -1,0 +1,29 @@
+# CR ComicBot — ordered repair tracker
+
+Baseline: 0.9.8, successful CI run 45656376887 (Kotlin unit tests, release packaging, signature checks). This is not evidence of successful on-device translation. Do not treat old manual debug builds as current releases.
+
+| ID | Priority | Work | Status | Acceptance gate |
+|---|---|---|---|---|
+| CR-01 | P0 | Build/download dependencies | CI verified | Full current workflow succeeds |
+| CR-02 | P0 | Persistent signing | Blocked on secret provisioning | Same certificate fingerprint on successive builds; upgrade install succeeds without data loss |
+| CR-03 | P0 | PaddleOCR inference | Regression gate added; execution pending | Detector sees each synthetic line, recognizer reads baseline text; then measure real-page recall |
+| CR-04 | P0 | Baberu Android inference | Python smoke passed; device pending | Actual Kotlin ONNX runs on device without fallback, with expected transcription |
+| CR-05 | P0 | Speech-balloon segmentation | Partial | Annotated balloon coverage and no overlap with adjacent panels |
+| CR-06 | P0 | Ink removal | Partial | No changed pixels outside approved mask; no missed original letters |
+| CR-07 | P1 | Full-dialogue translation | Partial | All known lines accounted for; translation preserves meaning and negation |
+| CR-08 | P1 | Arabic RTL and typography | Partial | Fits balloon, readable, no overflow; visual review |
+| CR-09 | P1 | RAM and model lifecycle | Partial | Repeated pages with measured peak memory, no OOM, no leaked sessions |
+| CR-10 | P1 | Translation speed | Untested | Record cold/warm seconds per page and device details |
+| CR-11 | P1 | Background task reliability | Partial | Cancel/resume, foreground notifications, precise page failure reasons |
+| CR-12 | P2 | Reader responsiveness | Partial | Page swipe/zoom, cache eviction, CBZ ordering and resume |
+| CR-13 | P0 | Issue 11 regression | Blocked on original fixtures | Annotated original pages 3, 4, 19, 22; compare against previous good output; no regressions |
+| CR-14 | P0 | Android install and end-to-end offline test | Pending device | Install/update, airplane mode OCR/translation/rendering, launch and read |
+
+Order: stabilize packaging (01–02), prove engines (03–04), verify geometry and rendering (05–06), improve translation/typesetting (07–08), profile/runtime/reader (09–12), run real fixture and device gates (13–14). Real-page fixtures and end-to-end tests inform all stages, not just the last stage.
+
+## Release rules
+- Track each fix against a test; distinguish authored, CI verified, and device verified.
+- A build using an ephemeral certificate is a test APK, never an upgrade-ready stable release.
+- Stable builds need a PKCS12 key alias cr-release, provisioned via GitHub Actions secrets CR_SIGNING_KEYSTORE_B64 and CR_SIGNING_PASSWORD. Store the key securely outside Git. Do not expose signing secrets in source, artifacts or logs. Previously generated ephemeral keys cannot be recovered from the APK.
+- Record APK SHA-256, signing certificate fingerprint, dependency/model versions and actual quality results.
+- Do not claim real comic-page accuracy from synthetic or JVM tests.
