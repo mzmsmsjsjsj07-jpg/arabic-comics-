@@ -57,3 +57,6 @@ Accept bounded, dense rectangular flat-color regions touching exactly one page e
 
 ## 0.9.19 Arabic typography
 Uses system sans-serif-medium with Arabic locale, adaptive safe-rectangle inset, balanced line breaking, font padding and increased line spacing. Layout scoring favors balanced lines while retaining readable font size. Six policy assertions added, execution pending. No external font bundled; font appearance varies by Android device. Actual visual review and full page tests remain necessary.
+
+## 0.9.20 translation performance
+Bounded 128-entry in-memory LRU of exact input / complete successful output, on the existing single translation worker; clear on close. No OCR quality reductions, no cross-session persistent cache, no page-render cache invalidation because output is unchanged. Unit tests for repeat calls, eviction, case-sensitive inputs, and failures added; CI pending. Actual speedup depends on repeated dialogues and is not benchmarked.
