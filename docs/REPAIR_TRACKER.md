@@ -27,3 +27,6 @@ Order: stabilize packaging (01–02), prove engines (03–04), verify geometry a
 - Stable builds need a PKCS12 key alias cr-release, provisioned via GitHub Actions secrets CR_SIGNING_KEYSTORE_B64 and CR_SIGNING_PASSWORD. Store the key securely outside Git. Do not expose signing secrets in source, artifacts or logs. Previously generated ephemeral keys cannot be recovered from the APK.
 - Record APK SHA-256, signing certificate fingerprint, dependency/model versions and actual quality results.
 - Do not claim real comic-page accuracy from synthetic or JVM tests.
+
+## 0.9.10 validation update
+CI 45666005259: unit tests, APK assembly and signature checks passed. Emulator test timed out before any test result; device verification remains open. Emulator now uses bounded ADB commands, explicit boot diagnostics and manual workflow dispatch to avoid blocking normal builds. No translation-engine changes in this step.
