@@ -191,6 +191,8 @@ jobs:
         run: python3 ci/reader_memory.py workspace/ComicBotCrAndroid
       - name: Move translated-page decoding off UI thread
         run: python3 ci/reader_async_display.py workspace/ComicBotCrAndroid
+      - name: Persist translation checkpoints safely
+        run: python3 ci/background_resume.py workspace/ComicBotCrAndroid
       - name: Add Android OCR integration regression tests
         run: python ci/android_ocr_test_setup.py workspace/ComicBotCrAndroid
       - name: Restore offline OPUS model cache

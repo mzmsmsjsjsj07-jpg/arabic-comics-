@@ -72,3 +72,6 @@ Adapt combined cache budget to JVM heap (one sixth, clamped to 8–96 MiB), disc
 
 ## Reader display responsiveness (0.9.20)
 Move uncached translated PNG decoding to a dedicated serial executor, reuse cached bitmaps immediately, guard results with page/navigation token and reader lifetime, and avoid deleting an existing translation on temporary decode failure. No changes to translation output. CI and swipe/device latency testing pending.
+
+## Background resume maintenance (0.9.20)
+Distinguish stale persisted working status after process death from a live job; present paused and allow explicit restart. Preserve completed page PNGs and atomically replace PNG and completion-marker files using same-directory rename after sync; check cancellation before publishing a new page. Existing completed markers remain reusable. No automatic restart after force-stop. CI/device interruption testing pending.
