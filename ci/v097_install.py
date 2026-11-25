@@ -39,6 +39,7 @@ s=re.sub(r'(\bversionCode\s*=\s*)\d+',r'\g<1>14',s)
 s=re.sub(r'\bversionName\s*=\s*"[^"]+"','versionName = "0.9.7"',s)
 g.write_text(s)
 edit(bot/"ComicPageAnalyzer.kt","private val ocr: EnglishPageOcr = EnglishPageOcr()","private val ocr: EnglishPageOcr")
+edit(app/"ComicReaderActivity.kt","analyzer=ComicPageAnalyzer(bot)","analyzer=ComicPageAnalyzer(bot,dev.comictranslate.bot.android.EnglishPageOcr(applicationContext))")
 edit(app/"ResilientPageTranslator.kt","private val ocr:EnglishPageOcr=EnglishPageOcr()","private val ocr:EnglishPageOcr")
 p=app/"MainActivity.kt"
 s=p.read_text().replace("import dev.comictranslate.bot.android.SupplementalEnglishOcr\n","")

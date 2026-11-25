@@ -11,7 +11,7 @@ import java.nio.LongBuffer
 import org.json.JSONArray
 
 /** Independent Android host for the Apache-2.0 Baberu ONNX graphs. */
-internal class BaberuReader(context:Context):AutoCloseable {
+internal class BaberuReader(private val context:Context):AutoCloseable {
     private val env=OrtEnvironment.getEnvironment()
     private val sessions=ArrayList<OrtSession>()
     private val dir=File(context.noBackupFilesDir,"baberu-v12-int4").apply {mkdirs()}
