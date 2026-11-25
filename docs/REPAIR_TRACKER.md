@@ -75,3 +75,13 @@ Move uncached translated PNG decoding to a dedicated serial executor, reuse cach
 
 ## Background resume maintenance (0.9.20)
 Distinguish stale persisted working status after process death from a live job; present paused and allow explicit restart. Preserve completed page PNGs and atomically replace PNG and completion-marker files using same-directory rename after sync; check cancellation before publishing a new page. Existing completed markers remain reusable. No automatic restart after force-stop. CI/device interruption testing pending.
+
+## Integrated review — release candidate checklist
+Verified routine CI: translation cache 45702431127, Baberu memory 45702556915, OPUS memory 45702813557, reader cache 45703023571. Reader display 45703736937 and background resume 45704021891 were in progress at initial review. Do not declare device readiness from these results.
+
+Before accepting candidate:
+- Verify the final APK's package/version, certificate, zip alignment and bundled assets from current commit.
+- Install as a test build; isolated signing does not guarantee upgrade compatibility. Back up existing user data before any uninstall.
+- In airplane mode, translate a two-balloon test and real Issue 11 pages 3, 4, 19, 22 (original fixtures needed). Count dialogue recall and unrendered balloons; compare source/Arabic images for artwork damage and text overflow.
+- Test repeated swipes, original/Arabic toggles, cancel/resume and process restart; measure peak memory and elapsed time.
+- Keep open: stable key provisioning, physical device test, real-page quality metrics, manual emulator validation. No accuracy percentage or stable release claim until evidence exists.
