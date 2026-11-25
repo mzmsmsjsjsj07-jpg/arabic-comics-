@@ -42,3 +42,6 @@ Separate dark components, require OCR evidence rather than blind crop proposals,
 
 ## 0.9.14 small outline gaps
 Adds virtual barriers for 1–3 pixel light gaps between supported dark segments at detector resolution. Preserves original bitmap and existing mask/OCR safety checks. Eight assertions added, pending CI. Wide openings, completely borderless captions and real-page recall remain unverified. Potential false splits must be checked on real pages.
+
+## 0.9.15 clipped caption candidates
+Accept bounded, dense rectangular flat-color regions touching exactly one page edge, with OCR evidence and existing uniformity/ownership/safe-rendering checks. No blind scanning for these regions. Six policy assertions added, execution pending. Text directly on artwork or with no distinguishable background remains unresolved; full-page real-image and Android tests are still needed.
