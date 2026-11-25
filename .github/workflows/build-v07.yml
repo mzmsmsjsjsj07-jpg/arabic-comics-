@@ -1,4 +1,4 @@
-name: Build CR ComicBot v0.9.4 Android APK
+name: Build CR ComicBot v0.9.5 Android APK
 
 on:
   workflow_dispatch:
@@ -153,8 +153,10 @@ jobs:
         run: python3 ci/v092_apply.py workspace/ComicBotCrAndroid
       - name: Apply CR 0.9.3 focused OCR and layout fixes
         run: python3 ci/v093_apply.py workspace/ComicBotCrAndroid
-      - name: Apply CR 0.9.4 production packaging fixes
+      - name: Apply CR 0.9.5 production packaging fixes
         run: python3 ci/v094_install_fix.py workspace/ComicBotCrAndroid
+      - name: Apply CR 0.9.5 translation recovery and diagnostic fixes
+        run: python3 ci/v095_recovery.py workspace/ComicBotCrAndroid
       - name: Restore offline OPUS model cache
         uses: actions/cache@v4
         with:
@@ -192,7 +194,7 @@ jobs:
       - name: Export resolved Kotlin source for Issue 11 regression review
         uses: actions/upload-artifact@v4
         with:
-          name: CR-v094-compiled-source-review
+          name: CR-v095-compiled-source-review
           path: |
             workspace/ComicBotCrAndroid/app/src/main/java/dev/comictranslate/cr
             workspace/ComicBotCrAndroid/comicbot/src/main/java/dev/comictranslate/bot
@@ -220,26 +222,26 @@ jobs:
             echo "::warning::No persistent signing key configured; this build uses an isolated signing key."
           fi
           "$tools/zipalign" -P 16 -f 4 "$src" "$RUNNER_TEMP/cr-aligned.apk"
-          "$tools/apksigner" sign --ks "$ks" --ks-key-alias cr-release --ks-pass env:CR_KEYSTORE_PASSWORD --key-pass env:CR_KEYSTORE_PASSWORD --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --out dist/CR-ComicBot-v0.9.4.apk "$RUNNER_TEMP/cr-aligned.apk"
-          "$tools/apksigner" verify --verbose --print-certs --min-sdk-version 26 dist/CR-ComicBot-v0.9.4.apk | tee dist/signature-verification.txt
-          "$tools/zipalign" -c -P 16 4 dist/CR-ComicBot-v0.9.4.apk
-          "$tools/aapt" dump badging dist/CR-ComicBot-v0.9.4.apk | tee dist/package-info.txt
-          "$tools/aapt" dump xmltree dist/CR-ComicBot-v0.9.4.apk AndroidManifest.xml > dist/manifest-info.txt
-          grep -q "versionCode='11'" dist/package-info.txt
-          grep -q "versionName='0.9.4'" dist/package-info.txt
+          "$tools/apksigner" sign --ks "$ks" --ks-key-alias cr-release --ks-pass env:CR_KEYSTORE_PASSWORD --key-pass env:CR_KEYSTORE_PASSWORD --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --out dist/CR-ComicBot-v0.9.5.apk "$RUNNER_TEMP/cr-aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs --min-sdk-version 26 dist/CR-ComicBot-v0.9.5.apk | tee dist/signature-verification.txt
+          "$tools/zipalign" -c -P 16 4 dist/CR-ComicBot-v0.9.5.apk
+          "$tools/aapt" dump badging dist/CR-ComicBot-v0.9.5.apk | tee dist/package-info.txt
+          "$tools/aapt" dump xmltree dist/CR-ComicBot-v0.9.5.apk AndroidManifest.xml > dist/manifest-info.txt
+          grep -q "versionCode='12'" dist/package-info.txt
+          grep -q "versionName='0.9.5'" dist/package-info.txt
           if grep -q 'E: instrumentation' dist/manifest-info.txt; then echo "Unexpected instrumentation"; exit 1; fi
           if grep -q 'application-debuggable' dist/package-info.txt; then echo "Unexpected debuggable build"; exit 1; fi
-          sha256sum dist/CR-ComicBot-v0.9.4.apk > dist/SHA256SUMS.txt
+          sha256sum dist/CR-ComicBot-v0.9.5.apk > dist/SHA256SUMS.txt
           rm -f "$ks"
       - name: Upload verified production APK
         uses: actions/upload-artifact@v4
         with:
-          name: CR-ComicBot-v0.9.4-verified-APK
-          path: dist/CR-ComicBot-v0.9.4.apk
+          name: CR-ComicBot-v0.9.5-verified-APK
+          path: dist/CR-ComicBot-v0.9.5.apk
           if-no-files-found: error
       - name: Upload installation diagnostics
         uses: actions/upload-artifact@v4
         with:
-          name: CR-v094-installation-diagnostics
+          name: CR-v095-installation-diagnostics
           path: dist/*.txt
           if-no-files-found: error
