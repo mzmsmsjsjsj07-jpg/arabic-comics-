@@ -1,13 +1,7 @@
-name: Build CR ComicBot Android APK
+name: Legacy CR 0.6 debug build (manual only)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'CR-ComicBot-UI-0.2.0-Android-Source.zip'
-      - 'ci/**'
-      - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: read
