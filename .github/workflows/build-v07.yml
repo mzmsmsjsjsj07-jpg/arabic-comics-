@@ -163,6 +163,14 @@ jobs:
       - name: Test OCR grouping and Arabic page quality
         working-directory: workspace/ComicBotCrAndroid
         run: gradle --no-daemon :app:testDebugUnitTest :comicbot:testDebugUnitTest
+      - name: Export resolved Kotlin source for Issue 11 regression review
+        uses: actions/upload-artifact@v4
+        with:
+          name: CR-v09-compiled-source-review
+          path: |
+            workspace/ComicBotCrAndroid/app/src/main/java/dev/comictranslate/cr
+            workspace/ComicBotCrAndroid/comicbot/src/main/java/dev/comictranslate/bot
+          if-no-files-found: error
       - name: Build debug APK
         working-directory: workspace/ComicBotCrAndroid
         run: gradle --no-daemon --stacktrace :app:assembleDebug
