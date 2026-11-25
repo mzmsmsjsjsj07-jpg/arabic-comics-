@@ -136,7 +136,7 @@ jobs:
           from pathlib import Path
           import base64,brotli,hashlib,io,tarfile
           p=base64.b64decode(Path('ci/v091_bundle.b64').read_text().strip(),validate=True)
-          assert hashlib.sha256(p).hexdigest()=='7f8e9750fed546a3ed20d37341023fc7795af27737371d0ab10d9b3c81d6fbad'
+          assert hashlib.sha256(p).hexdigest()=='43f9495fca85ac00a48d7bf3c8a2c9d2ca0123ae830f6dbed651f7bb7de704f4'
           with tarfile.open(fileobj=io.BytesIO(brotli.decompress(p)),mode='r:') as archive:
               items=archive.getmembers()
               assert len(items)==8
