@@ -88,3 +88,6 @@ Before accepting candidate:
 
 ## 0.9.21 connected balloon correction
 User's Issue 11 screenshots show untranslated and empty connected lobes. Add conservative projection-neck split to the shared detector, with bounded recursion, area checks and independent labels. Existing renderer safety stays in place. Three synthetic regression tests added, pending execution. Original comic files are not committed. Real-page and Android end-to-end verification remain open; the split can miss wide joins or reject OCR boxes crossing a split.
+
+## 0.9.22 unmatched dialogue recovery
+Prioritize uniform balloon candidates intersecting unmatched OCR boxes before covered balloons in focused retry budget. Recount unmatched evidence after rescans only when nearby recognized text contains the original normalized text. No rendering safety relaxations. Reviewed resolved 0.9.21 Kotlin source; no real-page inference result or new unit test yet. CI pending.
