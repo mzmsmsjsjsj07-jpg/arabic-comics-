@@ -208,6 +208,8 @@ jobs:
           curl -fL "$base/LICENSE" -o "$dir/LICENSE.txt"
       - name: Restore reliable legacy default and isolate neural failures
         run: python3 ci/v0924_restore.py workspace/ComicBotCrAndroid
+      - name: Repair neural paper estimation and hybrid ownership
+        run: python3 ci/v0924_hybrid.py workspace/ComicBotCrAndroid
       - name: Add Android OCR integration regression tests
         run: python ci/android_ocr_test_setup.py workspace/ComicBotCrAndroid
       - name: Restore offline OPUS model cache
