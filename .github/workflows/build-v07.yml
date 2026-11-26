@@ -206,8 +206,6 @@ jobs:
           curl -fL --retry 3 "$base/web-demo/assets/model.onnx" -o "$dir/model.onnx"
           test "$(wc -c < "$dir/model.onnx")" = 3752020
           curl -fL "$base/LICENSE" -o "$dir/LICENSE.txt"
-      - name: Restore reliable legacy default and isolate neural failures
-        run: python3 ci/v0924_restore.py workspace/ComicBotCrAndroid
       - name: Repair neural paper estimation and hybrid ownership
         run: python3 ci/v0924_hybrid.py workspace/ComicBotCrAndroid
       - name: Add Android OCR integration regression tests
