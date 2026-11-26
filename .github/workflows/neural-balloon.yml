@@ -1,0 +1,35 @@
+name: Neural balloon smoke test
+on:
+  push:
+    paths:
+      - 'ci/neural_balloon_eval.py'
+      - '.github/workflows/neural-balloon.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy==1.26.4 opencv-python-headless==4.10.0.84 pillow==11.0.0 onnxruntime==1.20.1
+      - name: Fetch pinned model and upstream sample
+        run: |
+          mkdir -p neural-test
+          base=https://raw.githubusercontent.com/letmutex/bubble-pop/4d061822eb75994f8d9cc9c610d518654a8e4df0
+          curl --fail --location --retry 3 "$base/web-demo/assets/model.onnx" -o neural-test/model.onnx
+          test "$(wc -c < neural-test/model.onnx)" = 3752020
+          curl --fail --location --retry 3 "$base/web-demo/assets/page-1.jpg" -o neural-test/sample.jpg
+          python -c "import zipfile; z=zipfile.ZipFile('neural-test/sample.cbz','w'); z.write('neural-test/sample.jpg','001.jpg'); z.close()"
+      - name: Run actual CPU inference
+        run: |
+          python ci/neural_balloon_eval.py --model neural-test/model.onnx --cbz neural-test/sample.cbz --output neural-test/detections.json
+          python -c "import json; r=json.load(open('neural-test/detections.json')); assert len(r)==1 and r[0]['detections'], r; print('Detected regions:',len(r[0]['detections']))"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neural-smoke-results
+          path: neural-test/detections.json
