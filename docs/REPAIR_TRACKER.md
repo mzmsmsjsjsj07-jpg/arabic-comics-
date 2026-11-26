@@ -85,3 +85,6 @@ Before accepting candidate:
 - In airplane mode, translate a two-balloon test and real Issue 11 pages 3, 4, 19, 22 (original fixtures needed). Count dialogue recall and unrendered balloons; compare source/Arabic images for artwork damage and text overflow.
 - Test repeated swipes, original/Arabic toggles, cancel/resume and process restart; measure peak memory and elapsed time.
 - Keep open: stable key provisioning, physical device test, real-page quality metrics, manual emulator validation. No accuracy percentage or stable release claim until evidence exists.
+
+## 0.9.21 connected balloon correction
+User's Issue 11 screenshots show untranslated and empty connected lobes. Add conservative projection-neck split to the shared detector, with bounded recursion, area checks and independent labels. Existing renderer safety stays in place. Three synthetic regression tests added, pending execution. Original comic files are not committed. Real-page and Android end-to-end verification remain open; the split can miss wide joins or reject OCR boxes crossing a split.
