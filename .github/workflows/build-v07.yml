@@ -245,8 +245,10 @@ jobs:
         working-directory: workspace/ComicBotCrAndroid
         run: gradle --no-daemon :app:testDebugUnitTest :comicbot:testDebugUnitTest
       - name: Export resolved Kotlin source for Issue 11 regression review
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 3
           name: CR-v0924-compiled-source-review
           path: |
             workspace/ComicBotCrAndroid/app/src/main/java/dev/comictranslate/cr
@@ -308,10 +310,23 @@ jobs:
                   assert z.getinfo(name).file_size>0,name
                   print(name,z.getinfo(name).file_size)
           PY
+      - name: Publish validation evidence in job summary
+        shell: bash
+        run: |
+          {
+            echo '### CR 0.9.24 build verification'
+            echo 'Compilation, unit tests, signing and offline asset verification passed.'
+            echo 'APK delivery is separate; artifact storage may be exhausted.'
+            echo '~~~'
+            cat dist/SHA256SUMS.txt
+            cat dist/signing-mode.txt
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload upgrade-ready APK
         if: steps.signing.outputs.mode == 'stable'
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 3
           name: CR-ComicBot-v0.9.24-stable-APK
           path: dist/CR-ComicBot-v0.9.24.apk
           if-no-files-found: error
@@ -319,20 +334,25 @@ jobs:
         if: steps.signing.outputs.mode == 'test-only'
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 3
           name: CR-ComicBot-v0.9.24-TEST-ONLY-APK
           path: dist/CR-ComicBot-v0.9.24.apk
           if-no-files-found: error
       - name: Upload OCR regression report
+        continue-on-error: true
         if: always()
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 3
           name: CR-v0924-OCR-regression
           path: audit/ocr-regression.json
           if-no-files-found: warn
       - name: Upload installation diagnostics
+        continue-on-error: true
         if: always()
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 3
           name: CR-v0924-installation-diagnostics
           path: dist/*.txt
           if-no-files-found: warn
@@ -342,9 +362,11 @@ jobs:
         timeout-minutes: 30
         run: bash ci/android_ocr_test.sh
       - name: Upload Android regression evidence
+        continue-on-error: true
         if: always()
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 3
           name: CR-v0924-Android-regression
           path: |
             audit/emulator.log
