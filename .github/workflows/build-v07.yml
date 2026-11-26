@@ -15,6 +15,8 @@ permissions:
 
 jobs:
   android-debug:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -323,6 +325,8 @@ jobs:
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload upgrade-ready APK
+        id: stable_upload
+        continue-on-error: true
         if: steps.signing.outputs.mode == 'stable'
         uses: actions/upload-artifact@v4
         with:
@@ -331,6 +335,8 @@ jobs:
           path: dist/CR-ComicBot-v0.9.24.apk
           if-no-files-found: error
       - name: Upload isolated test APK
+        id: test_upload
+        continue-on-error: true
         if: steps.signing.outputs.mode == 'test-only'
         uses: actions/upload-artifact@v4
         with:
@@ -338,6 +344,22 @@ jobs:
           name: CR-ComicBot-v0.9.24-TEST-ONLY-APK
           path: dist/CR-ComicBot-v0.9.24.apk
           if-no-files-found: error
+      - name: Deliver verified APK via private prerelease if Actions storage fails
+        if: steps.stable_upload.outcome == 'failure' || steps.test_upload.outcome == 'failure'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true
+          tag="cr-v0.9.24-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mode="$(cat dist/signing-mode.txt)"
+          gh release create "$tag" dist/CR-ComicBot-v0.9.24.apk dist/SHA256SUMS.txt dist/signing-mode.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "CR ComicBot 0.9.24 ($GITHUB_RUN_ID)" \
+            --notes "Verified build; delivery fallback. Signing: $mode. Full Issue 11 Android translation not verified."
+          url="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url --jq .url)"
+          printf '\nAPK delivery: %s\n' "$url" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload OCR regression report
         continue-on-error: true
         if: always()
