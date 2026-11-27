@@ -8,12 +8,26 @@ avdmanager="$(dirname "$sdkmanager")/avdmanager"
 test -e /dev/kvm || { echo "::error::KVM unavailable; Android instrumentation not verified"; exit 1; }
 sudo chmod a+rw /dev/kvm
 "$sdkmanager" --sdk_root="$sdk" 'emulator' 'platform-tools' 'system-images;android-35;google_apis;x86_64'
-echo no | "$avdmanager" create avd --force -n cr-api35 -k 'system-images;android-35;google_apis;x86_64'
+# Keep avdmanager and emulator on the same explicit per-job user directory.
+export ANDROID_USER_HOME="$RUNNER_TEMP/cr-android-user"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME" "$HOME/.android"
+avd_dir="$ANDROID_AVD_HOME/cr-api35.avd"
+printf 'no\n' | "$avdmanager" create avd --force -n cr-api35 -p "$avd_dir" -k 'system-images;android-35;google_apis;x86_64'
+test -s "$avd_dir/config.ini" || { echo "::error::AVD config.ini missing"; exit 1; }
+# Ensure the emulator's name index exists even if avdmanager used another home.
+printf 'avd.ini.encoding=UTF-8\npath=%s\npath.rel=avd/cr-api35.avd\ntarget=android-35\n' "$avd_dir" > "$ANDROID_AVD_HOME/cr-api35.ini"
+"$sdk/emulator/emulator" -list-avds | tee "$RUNNER_TEMP/cr-avds.txt"
+grep -Fxq cr-api35 "$RUNNER_TEMP/cr-avds.txt" || { echo "::error::AVD index not visible"; exit 1; }
+"$sdk/emulator/emulator" -accel-check
+export ANDROID_SERIAL=emulator-5554
 mkdir -p "$GITHUB_WORKSPACE/audit"
-emulator -avd cr-api35 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > "$GITHUB_WORKSPACE/audit/emulator.log" 2>&1 &
+"$sdk/emulator/emulator" -avd cr-api35 -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -memory 4096 -cores 4 > "$GITHUB_WORKSPACE/audit/emulator.log" 2>&1 &
 pid=$!
 cleanup() {
     timeout -k 2s 10s adb logcat -d -s CR-DEVICE-TEST AndroidRuntime > "$GITHUB_WORKSPACE/audit/device-log.txt" 2>&1 || true
+    if [[ -s "$GITHUB_WORKSPACE/audit/device-log.txt" ]]; then tail -150 "$GITHUB_WORKSPACE/audit/device-log.txt"; fi
     timeout -k 2s 5s adb emu kill || true
     kill "$pid" 2>/dev/null || true
 }
