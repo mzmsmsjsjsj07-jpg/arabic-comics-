@@ -54,6 +54,8 @@ class OfflineOcrDeviceTest {
     }
 
     @Test fun twoBalloonPageUsesActualOfflineTranslationAndSafeRendering() {
+        val engine=NeuralBalloonEngine(target)
+        NeuralBalloonEngine.active.set(engine)
         val bitmap=fixture("ocr-page.png")
         val bot=AndroidComicBot(target,PackagedOpusBackend(target))
         try {
@@ -71,7 +73,7 @@ class OfflineOcrDeviceTest {
                         " reasons="+picture.reasons+" ms="+(SystemClock.elapsedRealtime()-start))
                     assertEquals("Both balloons must render",2,picture.painted)
                     assertEquals(0,picture.skipped)
-                    val detector=BalloonMaskDetector(bitmap)
+                    val detector=HybridBalloonDetector(bitmap)
                     val bounds=result.candidates.map {candidate ->
                         detector.match(candidate.ocrInkBounds.firstOrNull() ?:candidate.bounds)
                     }
@@ -88,6 +90,64 @@ class OfflineOcrDeviceTest {
                     assertTrue(changes>0)
                 } finally {picture.bitmap.recycle()}
             }
-        } finally {bot.close();bitmap.recycle()}
+        } finally {try {bot.close();bitmap.recycle()} finally {NeuralBalloonEngine.active.remove();engine.close()}}
+    }
+
+    @Test fun originalChapterWhenExplicitlyStaged() {
+        val requested=InstrumentationRegistry.getArguments().getString("crChapter")=="true"
+        org.junit.Assume.assumeTrue("Original chapter not staged; no chapter result",requested)
+        val file=java.io.File(target.cacheDir,"cr-issue11.cbz")
+        val descriptor=instrumentation.uiAutomation.executeShellCommand("cat /data/local/tmp/cr-issue11.cbz")
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).use {input ->
+            file.outputStream().use {output -> input.copyTo(output)}
+        }
+        val engine=NeuralBalloonEngine(target)
+        NeuralBalloonEngine.active.set(engine)
+        val bot=AndroidComicBot(target,PackagedOpusBackend(target))
+        var completed=0
+        var incomplete=0
+        var noText=0
+        var failures=0
+        try {
+            Tasks.await(bot.prepareModel(false),120,TimeUnit.SECONDS)
+            val ocr=EnglishPageOcr(target)
+            ResilientPageTranslator(bot,ocr).use { analyzer ->
+                java.util.zip.ZipFile(file).use {zip ->
+                    val pages=zip.entries().asSequence().filter{!it.isDirectory &&
+                        it.name.substringAfterLast('.').lowercase() in setOf("jpg","jpeg","png","webp")
+                    }.sortedBy{it.name}.toList()
+                    assertEquals("Original chapter page count",22,pages.size)
+                    for((index,entry) in pages.withIndex()) {
+                        val bitmap=zip.getInputStream(entry).use{BitmapFactory.decodeStream(it)}
+                        if(bitmap==null){failures++;continue}
+                        try {
+                            val result=analyzer.analyze(bitmap,{false},{_,_->})
+                            val picture=BubbleTextRenderer.render(bitmap,result.candidates)
+                            try {
+                                val residual=ocr.pageEvidence(picture.bitmap).count {r ->
+                                    r.english.count {it in 'A'..'Z' || it in 'a'..'z'}>=3
+                                }
+                                val ok=result.detected>0 && result.detected==result.translated &&
+                                    result.failed==0 && result.unassignedEnglish==0 &&
+                                    picture.painted==result.translated && picture.skipped==0 && residual==0
+                                if(ok)completed++ else if(result.detected==0 && residual==0 &&
+                                    result.unassignedEnglish==0)noText++ else incomplete++
+                                Log.i("CR-DEVICE-TEST","CHAPTER page=${index+1} detected=${result.detected} translated=${result.translated} painted=${picture.painted} failed=${result.failed} unassigned=${result.unassignedEnglish} residual=${residual} skipped=${picture.skipped}")
+                            } finally {picture.bitmap.recycle()}
+                        } catch(e:Exception) {
+                            failures++
+                            Log.e("CR-DEVICE-TEST","CHAPTER page=${index+1} failure=${e.javaClass.simpleName}")
+                        } finally {bitmap.recycle()}
+                    }
+                }
+            }
+            Log.i("CR-DEVICE-TEST","CHAPTER total=22 completed=$completed incomplete=$incomplete noTextUnverified=$noText failures=$failures")
+            assertEquals("No pipeline exceptions",0,failures)
+            assertEquals("No incomplete detected dialogue",0,incomplete)
+            assertEquals("No unverified/no-text pages",0,noText)
+            assertEquals("All pages pass automated checks; manual OCR/translation review still needed",22,completed)
+        } finally {
+            try{bot.close()}finally{NeuralBalloonEngine.active.remove();engine.close();file.delete()}
+        }
     }
 }

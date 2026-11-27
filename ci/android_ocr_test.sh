@@ -41,4 +41,14 @@ timeout -k 2s 15s adb shell svc wifi disable
 timeout -k 2s 15s adb shell svc data disable
 cd "$GITHUB_WORKSPACE/workspace/ComicBotCrAndroid"
 echo "Running Android instrumentation"
-timeout -k 15s 15m gradle --no-daemon -PcrEmulatorTest=true :app:connectedDebugAndroidTest
+args=()
+limit=20m
+if [[ -n "${CR_CHAPTER_CBZ:-}" ]]; then
+    test -f "$CR_CHAPTER_CBZ"
+    adb push "$CR_CHAPTER_CBZ" /data/local/tmp/cr-issue11.cbz
+    args+=("-Pandroid.testInstrumentationRunnerArguments.crChapter=true")
+    limit=55m
+else
+    echo "Original chapter not staged; running synthetic fixtures only"
+fi
+timeout -k 15s "$limit" gradle --no-daemon -PcrEmulatorTest=true "${args[@]}" :app:connectedDebugAndroidTest

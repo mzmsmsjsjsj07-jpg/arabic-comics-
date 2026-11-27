@@ -381,9 +381,9 @@ jobs:
           path: dist/*.txt
           if-no-files-found: warn
       - name: Run real Android offline OCR and balloon tests
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[android-test]')
         shell: bash
-        timeout-minutes: 30
+        timeout-minutes: 65
         run: bash ci/android_ocr_test.sh
       - name: Upload Android regression evidence
         continue-on-error: true
