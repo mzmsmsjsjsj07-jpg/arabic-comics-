@@ -28,7 +28,8 @@ class Issue11ServiceProbe {
         }
         val pages=archiveFile.inputStream().use(ComicZip::index)
         assertEquals(22,pages.size)
-        val book=ComicBook("issue11-regression","Issue #11",Uri.fromFile(archiveFile).toString(),true,pages)
+        val book=ComicBook("issue11-"+java.util.UUID.randomUUID(),"Issue #11",Uri.fromFile(archiveFile).toString(),true,pages)
+        Log.i("CR-ISSUE11","Starting clean chapter run id=${book.id}")
         ComicLibrary.store(context,mutableListOf(book))
         context.getSharedPreferences("cr_library",Context.MODE_PRIVATE).edit().commit()
         context.startActivity(Intent(context,HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
