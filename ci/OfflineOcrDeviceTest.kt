@@ -93,6 +93,41 @@ class OfflineOcrDeviceTest {
         } finally {try {bot.close();bitmap.recycle()} finally {NeuralBalloonEngine.active.remove();engine.close()}}
     }
 
+    @Test fun paleBubbleOnBlackPanelKeepsArabicInsideTheOriginalBalloon() {
+        val bitmap=Bitmap.createBitmap(600,360,Bitmap.Config.ARGB_8888)
+        val canvas=android.graphics.Canvas(bitmap)
+        canvas.drawColor(android.graphics.Color.BLACK)
+        val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        val bubble=android.graphics.RectF(295f,70f,495f,175f)
+        paint.color=android.graphics.Color.WHITE
+        canvas.drawOval(bubble,paint)
+        paint.color=android.graphics.Color.BLACK
+        paint.textSize=30f
+        canvas.drawText("HERE?",348f,134f,paint)
+        val line=android.graphics.Rect(346,109,444,139)
+        val item=dev.comictranslate.bot.android.PageCandidate(line,
+            dev.comictranslate.bot.core.TranslationResult("HERE?","هنا؟",
+                dev.comictranslate.bot.core.ReviewStatus.NEEDS_REVIEW),1,.98f,"",listOf(line))
+        val rendered=BubbleTextRenderer.render(bitmap,listOf(item),
+            target.resources.getFont(R.font.noto_sans_arabic_regular))
+        try {
+            assertEquals(rendered.reasons.toString(),1,rendered.painted)
+            var modified=0
+            for(y in 0 until bitmap.height)for(x in 0 until bitmap.width) {
+                if(bitmap.getPixel(x,y)!=rendered.bitmap.getPixel(x,y)) {
+                    val dx=(x+.5f-bubble.centerX())/(bubble.width()/2)
+                    val dy=(y+.5f-bubble.centerY())/(bubble.height()/2)
+                    assertTrue("Modified artwork at $x,$y",dx*dx+dy*dy<=1f)
+                    modified++
+                }
+            }
+            assertTrue(modified>0)
+        } finally {
+            bitmap.recycle()
+            rendered.bitmap.recycle()
+        }
+    }
+
     @Test fun originalChapterWhenExplicitlyStaged() {
         val requested=InstrumentationRegistry.getArguments().getString("crChapter")=="true"
         org.junit.Assume.assumeTrue("Original chapter not staged; no chapter result",requested)

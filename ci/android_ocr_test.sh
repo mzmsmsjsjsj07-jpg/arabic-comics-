@@ -16,6 +16,8 @@ mkdir -p "$ANDROID_AVD_HOME" "$HOME/.android"
 avd_dir="$ANDROID_AVD_HOME/cr-api35.avd"
 printf 'no\n' | "$avdmanager" create avd --force -n cr-api35 -p "$avd_dir" -k 'system-images;android-35;google_apis;x86_64'
 test -s "$avd_dir/config.ini" || { echo "::error::AVD config.ini missing"; exit 1; }
+sed -i '/^disk.dataPartition.size=/d' "$avd_dir/config.ini"
+echo 'disk.dataPartition.size=1536M' >> "$avd_dir/config.ini"
 # Ensure the emulator's name index exists even if avdmanager used another home.
 printf 'avd.ini.encoding=UTF-8\npath=%s\npath.rel=avd/cr-api35.avd\ntarget=android-35\n' "$avd_dir" > "$ANDROID_AVD_HOME/cr-api35.ini"
 "$sdk/emulator/emulator" -list-avds | tee "$RUNNER_TEMP/cr-avds.txt"
@@ -23,7 +25,7 @@ grep -Fxq cr-api35 "$RUNNER_TEMP/cr-avds.txt" || { echo "::error::AVD index not 
 "$sdk/emulator/emulator" -accel-check
 export ANDROID_SERIAL=emulator-5554
 mkdir -p "$GITHUB_WORKSPACE/audit"
-"$sdk/emulator/emulator" -avd cr-api35 -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -memory 4096 -cores 4 > "$GITHUB_WORKSPACE/audit/emulator.log" 2>&1 &
+"$sdk/emulator/emulator" -avd cr-api35 -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -memory 3072 -cores 2 -partition-size 1536 > "$GITHUB_WORKSPACE/audit/emulator.log" 2>&1 &
 pid=$!
 cleanup() {
     timeout -k 2s 10s adb logcat -d -s CR-DEVICE-TEST AndroidRuntime > "$GITHUB_WORKSPACE/audit/device-log.txt" 2>&1 || true
@@ -54,6 +56,16 @@ timeout -k 2s 15s adb shell input keyevent 82
 timeout -k 2s 15s adb shell svc wifi disable
 timeout -k 2s 15s adb shell svc data disable
 cd "$GITHUB_WORKSPACE/workspace/ComicBotCrAndroid"
+echo "Building the emulator's x86_64 SentencePiece library"
+ndk="$(find "$sdk/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+test -f "$ndk/build/cmake/android.toolchain.cmake"
+git clone --quiet --depth 1 --branch v0.2.1 https://github.com/google/sentencepiece.git "$RUNNER_TEMP/cr-test-sentencepiece"
+cmake -S comicbot/native-source -B "$RUNNER_TEMP/cr-test-spm" \
+    -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+    -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static \
+    -DCMAKE_BUILD_TYPE=Release -DCOMICBOT_SENTENCEPIECE_SOURCE="$RUNNER_TEMP/cr-test-sentencepiece"
+cmake --build "$RUNNER_TEMP/cr-test-spm" --parallel 2
+install -Dm644 "$RUNNER_TEMP/cr-test-spm/libcomicbot_sentencepiece.so" comicbot/src/main/jniLibs/x86_64/libcomicbot_sentencepiece.so
 echo "Running Android instrumentation"
 args=()
 limit=20m
