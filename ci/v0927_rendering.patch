@@ -1,0 +1,704 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index be1af30..ceb3e90 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -11,15 +11,15 @@ android {
+     defaultConfig {
+         applicationId = "dev.comictranslate.cr.reader"
+         if (providers.gradleProperty("crSideBySide").orNull == "true") {
+-            applicationIdSuffix = ".coverage"
+-            resValue("string", "cr_app_name", "CR ComicBot 0.9.26")
++            applicationIdSuffix = ".preview27"
++            resValue("string", "cr_app_name", "CR ComicBot 0.9.27")
+         } else {
+             resValue("string", "cr_app_name", "CR قارئ الكوميكس")
+         }
+         minSdk = 26
+         targetSdk = 35
+-        versionCode = 33
+-        versionName = "0.9.26"
++        versionCode = 34
++        versionName = "0.9.27"
+         ndk { abiFilters += "arm64-v8a" }
+     }
+     buildTypes {
+diff --git a/app/src/main/java/dev/comictranslate/cr/BalloonInkRestore.kt b/app/src/main/java/dev/comictranslate/cr/BalloonInkRestore.kt
+new file mode 100644
+index 0000000..b300253
+--- /dev/null
++++ b/app/src/main/java/dev/comictranslate/cr/BalloonInkRestore.kt
+@@ -0,0 +1,131 @@
++package dev.comictranslate.cr
++
++/** Restore English glyph pixels using clean neighboring paper on the same scanline. */
++internal object BalloonInkRestore {
++    data class Result(val pixels:IntArray,val removed:Int,val outside:Int)
++
++    fun clean(source:IntArray,width:Int,height:Int,inside:BooleanArray,
++              line:BooleanArray,background:Int):Result {
++        require(width>0 && height>0 && source.size==width*height &&
++            inside.size==source.size && line.size==source.size)
++        val dark=BalloonColorPolicy.dark(background)
++        val contrast=IntArray(source.size)
++        val reference=IntArray(height){background}
++        val queue=IntArray(source.size)
++        val steps=ByteArray(source.size)
++        val glyph=BooleanArray(source.size)
++        var size=0
++        var outside=0
++
++        // Paper brightness varies between scanlines on screens and tinted captions.
++        val histogram=IntArray(256)
++        for(y in 0 until height) {
++            histogram.fill(0)
++            val row=y*width
++            var samples=0
++            for(x in 0 until width) {
++                if(inside[row+x]) {
++                    histogram[BalloonColorPolicy.luma(source[row+x])]++
++                    samples++
++                }
++            }
++            if(samples>=5) {
++                val target=(samples*(if(dark).27f else .73f)).toInt()
++                var cumulative=0
++                var lum=0
++                for(i in histogram.indices) {
++                    cumulative+=histogram[i]
++                    if(cumulative>target){lum=i;break}
++                }
++                for(x in 0 until width) {
++                    val color=source[row+x]
++                    if(inside[row+x] && BalloonColorPolicy.luma(color)==lum) {
++                        reference[y]=color
++                        break
++                    }
++                }
++            }
++            for(x in 0 until width) {
++                val i=row+x
++                contrast[i]=(BalloonColorPolicy.luma(reference[y])-BalloonColorPolicy.luma(source[i]))*(if(dark)-1 else 1)
++                if(!line[i])continue
++                if(inside[i] && contrast[i]>=30) {
++                    glyph[i]=true
++                    queue[size++]=i
++                } else if(!inside[i] && contrast[i]>=55)outside++
++            }
++        }
++
++        // Keep the antialiasing halo connected to a glyph core.
++        val reach=(height/9).coerceIn(3,7)
++        var cursor=0
++        while(cursor<size) {
++            val i=queue[cursor++]
++            if(steps[i]>=reach)continue
++            val x=i%width;val y=i/width
++            for(dy in -1..1)for(dx in -1..1) {
++                val xx=x+dx;val yy=y+dy
++                if(xx !in 0 until width || yy !in 0 until height)continue
++                val j=yy*width+xx
++                if(inside[j] && !glyph[j] &&
++                    (kotlin.math.abs(contrast[j])>=3 || steps[i]<2)) {
++                    glyph[j]=true
++                    steps[j]=(steps[i]+1).toByte()
++                    queue[size++]=j
++                }
++            }
++        }
++
++        // On uniform paper, a short gap between glyph strokes can contain
++        // antialiased letters below the contrast threshold.
++        for(y in 0 until height) {
++            val row=y*width
++            var previous=-1
++            for(x in 0 until width) {
++                if(!glyph[row+x])continue
++                if(previous>=0 && x-previous in 2..minOf(12,height/3) &&
++                    (previous+1 until x).all {inside[row+it] && kotlin.math.abs(contrast[row+it])<=16}) {
++                    for(j in previous+1 until x)glyph[row+j]=true
++                }
++                previous=x
++            }
++        }
++
++        val out=source.copyOf()
++        for(y in 0 until height) {
++            val row=y*width
++            var x=0
++            while(x<width) {
++                if(!glyph[row+x]){x++;continue}
++                val first=x
++                while(x<width && glyph[row+x])x++
++                val end=x
++                val left=(first-1 downTo maxOf(0,first-10)).firstOrNull {
++                    inside[row+it] && contrast[row+it] in -25..18
++                }
++                val right=(end until minOf(width,end+10)).firstOrNull {
++                    inside[row+it] && contrast[row+it] in -25..18
++                }
++                for(at in first until end)out[row+at]=when {
++                    left!=null && right!=null ->
++                        interpolate(source[row+left],source[row+right],at-left,right-left)
++                    left!=null -> source[row+left]
++                    right!=null -> source[row+right]
++                    else -> reference[y]
++                }
++            }
++        }
++        return Result(out,out.indices.count {out[it]!=source[it]},outside)
++    }
++
++    private fun interpolate(left:Int,right:Int,numerator:Int,denominator:Int):Int {
++        var color=-0x1000000
++        for(shift in intArrayOf(16,8,0)) {
++            val a=(left ushr shift) and 255
++            val b=(right ushr shift) and 255
++            val v=(a*(denominator-numerator)+b*numerator+denominator/2)/denominator
++            color=color or (v shl shift)
++        }
++        return color
++    }
++}
+diff --git a/app/src/main/java/dev/comictranslate/cr/BalloonLobes.kt b/app/src/main/java/dev/comictranslate/cr/BalloonLobes.kt
+index f9a0a23..097259c 100644
+--- a/app/src/main/java/dev/comictranslate/cr/BalloonLobes.kt
++++ b/app/src/main/java/dev/comictranslate/cr/BalloonLobes.kt
+@@ -18,11 +18,14 @@ internal object BalloonLobes {
+             for(i in p.indices) {
+                 prefix+=p[i]
+                 if(i<n/5 || i>=n*4/5 || i<8 || n-i<8)continue
+-                if(prefix<total*.22 || total-prefix<total*.22)continue
++                if(prefix<total*.16 || total-prefix<total*.16)continue
+                 val a=p.copyOfRange(0,i).maxOrNull() ?: 0
+                 val b=p.copyOfRange(i+1,n).maxOrNull() ?: 0
+                 val peak=minOf(a,b)
+-                if(peak<16 || p[i]==0 || p[i]>peak*.30f)continue
++                if(peak<16 || p[i]>peak*.40f)continue
++                // A persistent narrow bridge is stronger evidence than a
++                // single row or column altered by a letter.
++                if((i-2..i+2).count {j -> j in p.indices && p[j]<=peak*.52f}<3)continue
+                 // Both sides must contain substantial interior; reject a mere tail.
+                 val score=1f-p[i].toFloat()/peak
+                 if(best==null || score>best.score)best=Cut(vertical,i,score)
+diff --git a/app/src/main/java/dev/comictranslate/cr/BalloonMaskDetector.kt b/app/src/main/java/dev/comictranslate/cr/BalloonMaskDetector.kt
+index 7f0a1e3..6a49ef9 100644
+--- a/app/src/main/java/dev/comictranslate/cr/BalloonMaskDetector.kt
++++ b/app/src/main/java/dev/comictranslate/cr/BalloonMaskDetector.kt
+@@ -128,7 +128,7 @@ class BalloonMaskDetector(source: Bitmap, useNeural:Boolean=true) {
+                 return b
+             }
+             val a=component(true,c.id);val b=component(false,nextId+1)
+-            fun valid(v:MutableBubble)=v.area>=c.area*.18 &&
++            fun valid(v:MutableBubble)=v.area>=c.area*.14 &&
+                 v.right-v.left+1>=12 && v.bottom-v.top+1>=12
+             if(!valid(a)||!valid(b))return listOf(c)
+             nextId++
+diff --git a/app/src/main/java/dev/comictranslate/cr/BubbleTextRenderer.kt b/app/src/main/java/dev/comictranslate/cr/BubbleTextRenderer.kt
+index a67258b..8d87721 100644
+--- a/app/src/main/java/dev/comictranslate/cr/BubbleTextRenderer.kt
++++ b/app/src/main/java/dev/comictranslate/cr/BubbleTextRenderer.kt
+@@ -26,7 +26,11 @@ object BubbleTextRenderer {
+         WarningCode.UNTRANSLATED_ENGLISH,WarningCode.UNSUPPORTED_SOURCE_SCRIPT
+     )
+ 
+-    fun render(source:Bitmap,items:List<PageCandidate>):Result {
++    fun render(
++        source:Bitmap,items:List<PageCandidate>,
++        typeface:Typeface=Typeface.create("sans-serif",Typeface.NORMAL),
++        residualCheck:((Bitmap)->Boolean)?=null
++    ):Result {
+         val out=source.copy(Bitmap.Config.ARGB_8888,true)
+         val detector=HybridBalloonDetector(source)
+         val used=HashSet<Int>()
+@@ -46,7 +50,8 @@ object BubbleTextRenderer {
+             var reason="حدود الفقاعة غير مؤكدة"
+             for(bubble in detector.renderCandidates(ink)) {
+                 if(bubble.id in used)continue
+-                val rejection=tryPaint(canvas,out,source,detector,bubble,ink,text,usedAreas)
++                val rejection=tryPaint(canvas,out,source,detector,bubble,ink,text,usedAreas,
++                    typeface,residualCheck)
+                 if(rejection==null) {
+                     used.add(bubble.id)
+                     painted++
+@@ -63,15 +68,20 @@ object BubbleTextRenderer {
+ 
+     private fun tryPaint(
+         canvas:Canvas,out:Bitmap,source:Bitmap,detector:HybridBalloonDetector,
+-        bubble:BalloonMaskDetector.Bubble,ink:List<Rect>,text:String,usedAreas:MutableList<Rect>
++        bubble:BalloonMaskDetector.Bubble,ink:List<Rect>,text:String,usedAreas:MutableList<Rect>,
++        typeface:Typeface,residualCheck:((Bitmap)->Boolean)?
+     ):String? {
+         val background=detector.background(bubble) ?:return "خلفية غير متجانسة"
++        val inkBounds=Rect(ink.first())
++        ink.drop(1).forEach {inkBounds.union(it)}
++        val paragraph=text.count {it==' '}>=46
+         val fit=ArabicLayoutSearch.aspects.mapNotNull {ratio ->
+             detector.textArea(bubble,ratio)?.let{Rect(it)}
+         }.distinct().mapNotNull {area ->
+             val inset=ArabicLayoutPolicy.padding(area.width(),area.height())
+             area.inset(inset,inset)
+-            val layout=typeset(text,area.width(),area.height(),max(source.width,source.height),background)
++            val layout=typeset(text,area.width(),area.height(),max(source.width,source.height),
++                background,typeface,paragraph)
+                 ?:return@mapNotNull null
+             val left=area.left+(area.width()-layout.width)*.5f
+             val top=area.top+(area.height()-layout.height)*.5f
+@@ -79,16 +89,19 @@ object BubbleTextRenderer {
+                 kotlin.math.ceil(left+layout.width).toInt(),kotlin.math.ceil(top+layout.height).toInt())
+             if(usedAreas.any {Rect.intersects(it,drawBounds)})return@mapNotNull null
+             Triple(area,layout,drawBounds)
+-        }.maxByOrNull {(_,layout,_) ->
++        }.maxByOrNull {(_,layout,drawBounds) ->
++            val offset=kotlin.math.hypot(
++                (drawBounds.centerX()-inkBounds.centerX()).toFloat()/max(1,bubble.bounds.width()),
++                (drawBounds.centerY()-inkBounds.centerY()).toFloat()/max(1,bubble.bounds.height()))
+             ArabicLayoutPolicy.score(layout.paint.textSize,
+-                (0 until layout.lineCount).map{layout.getLineWidth(it)})
++                (0 until layout.lineCount).map{layout.getLineWidth(it)})*(1f-offset.coerceAtMost(.6f)*.5f)
+         } ?:return "مساحة الكتابة لا تكفي داخل الفقاعة"
+         val (area,layout,drawBounds)=fit
+ 
+-        val patches=ArrayList<Pair<Rect,IntArray>>()
++        val patches=ArrayList<InkPatch>()
+         for(line in ink) {
+             val box=Rect(line)
+-            val margin=max(2,(line.height()*.12f).toInt())
++            val margin=max(4,(line.height()*.24f).toInt())
+             box.inset(-margin,-margin)
+             if(!box.intersect(0,0,source.width,source.height))return "موضع الحروف خارج الصفحة"
+             val pixels=IntArray(box.width()*box.height())
+@@ -99,7 +112,7 @@ object BubbleTextRenderer {
+             val lineMask=BooleanArray(pixels.size){i ->
+                 line.contains(box.left+i%box.width(),box.top+i/box.width())
+             }
+-            val cleaned=InkCleanup.clean(pixels,box.width(),box.height(),safe,lineMask,background)
++            val cleaned=BalloonInkRestore.clean(pixels,box.width(),box.height(),safe,lineMask,background)
+             if(cleaned.removed==0 || cleaned.outside>max(8,cleaned.removed/3))
+                 return "تعذر تنظيف الحروف بأمان"
+             for(i in pixels.indices) {
+@@ -108,15 +121,22 @@ object BubbleTextRenderer {
+                 val y=box.top+i/box.width()
+                 if(out.getPixel(x,y)!=pixels[i])return "يتداخل النص مع فقاعة عُرّبت بالفعل"
+             }
+-            patches.add(box to cleaned.pixels)
++            patches.add(InkPatch(box,pixels,cleaned.pixels))
+         }
+ 
+-        // Commit only after every line and the Arabic layout have passed.
+-        for((box,pixels) in patches)for(i in pixels.indices) {
+-            val x=box.left+i%box.width()
+-            val y=box.top+i/box.width()
+-            if(pixels[i]!=source.getPixel(x,y))out.setPixel(x,y,pixels[i])
++        // Reread the cleaned original bubble before the Arabic can obscure it.
++        if(residualCheck!=null) {
++            val preview=detector.isolatedCrop(source,bubble)
++            val residual=try {
++                applyPatches(preview,patches,bubble.bounds.left,bubble.bounds.top)
++                residualCheck(preview)
++            } catch(error:Exception) {
++                android.util.Log.w("CR-Render","Could not verify the cleaned balloon",error)
++                return "تعذر التحقق من نظافة الفقاعة"
++            } finally {preview.recycle()}
++            if(residual)return "بقي نص إنجليزي داخل الفقاعة"
+         }
++        applyPatches(out,patches)
+         val save=canvas.save()
+         try {
+             canvas.clipRect(area)
+@@ -128,23 +148,36 @@ object BubbleTextRenderer {
+         return null
+     }
+ 
+-    private fun typeset(text:String,width:Int,height:Int,pageSize:Int,background:Int):StaticLayout? {
++    private data class InkPatch(val box:Rect,val original:IntArray,val restored:IntArray)
++
++    private fun applyPatches(out:Bitmap,patches:List<InkPatch>,left:Int=0,top:Int=0) {
++        for((box,original,restored) in patches)for(i in restored.indices) {
++            if(restored[i]==original[i])continue
++            val x=box.left-left+i%box.width()
++            val y=box.top-top+i/box.width()
++            if(x in 0 until out.width && y in 0 until out.height)out.setPixel(x,y,restored[i])
++        }
++    }
++
++    private fun typeset(
++        text:String,width:Int,height:Int,pageSize:Int,background:Int,font:Typeface,paragraph:Boolean
++    ):StaticLayout? {
+         if(width<12 || height<12)return null
+-        return ArabicLayoutSearch.largest(ArabicLayoutSearch.minSize(pageSize),
++        return ArabicLayoutSearch.largest(max(14f,pageSize*.007f),
+             ArabicLayoutSearch.maxSize(pageSize,height)) {size ->
+             val paint=TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG or
+                 android.graphics.Paint.SUBPIXEL_TEXT_FLAG).apply {
+                 color=if(BalloonColorPolicy.dark(background))Color.WHITE else Color.rgb(19,24,32)
+-                typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
++                typeface=font
+                 textLocale=java.util.Locale.forLanguageTag("ar")
+                 textSize=size
+                 isSubpixelText=true
+             }
+             val lay=StaticLayout.Builder.obtain(text,0,text.length,paint,width)
+                 .setTextDirection(TextDirectionHeuristics.RTL)
+-                .setAlignment(Layout.Alignment.ALIGN_CENTER)
++                .setAlignment(if(paragraph)Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_CENTER)
+                 .setIncludePad(true)
+-                .setLineSpacing(0f,1.04f)
++                .setLineSpacing(0f,.95f)
+                 .setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED)
+                 .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
+                 .build()
+diff --git a/app/src/main/java/dev/comictranslate/cr/ComicReaderActivity.kt b/app/src/main/java/dev/comictranslate/cr/ComicReaderActivity.kt
+index 8be5c16..70369b4 100644
+--- a/app/src/main/java/dev/comictranslate/cr/ComicReaderActivity.kt
++++ b/app/src/main/java/dev/comictranslate/cr/ComicReaderActivity.kt
+@@ -64,7 +64,7 @@ class ComicReaderActivity : Activity() {
+     private val processLock=Any()
+ 
+     private val folder:File by lazy {
+-        File(filesDir,"translated_v0926/"+book.id.replace(Regex("[^a-zA-Z0-9-]"),"")).apply {mkdirs()}
++        File(filesDir,"translated_v0927/"+book.id.replace(Regex("[^a-zA-Z0-9-]"),"")).apply {mkdirs()}
+     }
+     private fun fileFor(index:Int):File = File(folder,"page-"+index+".png")
+     private fun doneFor(index:Int):File = File(folder,"done-"+index+".txt")
+@@ -325,9 +325,9 @@ class ComicReaderActivity : Activity() {
+     private fun pageMessage(index:Int,job:ComicTranslateService.Companion.JobState):String {
+         val marker=doneFor(index).readTextOrEmpty()
+         return when {
+-            fileFor(index).exists() && marker=="translated-v0926" -> "الصفحة معرّبة"
++            fileFor(index).exists() && marker=="translated-v0927" -> "الصفحة معرّبة"
+             fileFor(index).exists() -> "ترجمة جزئية. اضغط مطوّلًا على زر الترجمة لإعادة المحاولة"
+-            marker=="no-english-v0926" -> "لم يُكتشف نص إنجليزي في هذه الصفحة"
++            marker=="no-english-v0927" -> "لم يُكتشف نص إنجليزي في هذه الصفحة"
+             job.state=="working" -> "تجري ترجمة الفصل · "+job.current+" / "+book.count
+             ComicTranslateService.pageFailure(this,book.id,index)!=null ->
+                 "تعذّر تعريب هذه الصفحة. اضغط هنا لمعرفة السبب"
+diff --git a/app/src/main/java/dev/comictranslate/cr/ComicTranslateService.kt b/app/src/main/java/dev/comictranslate/cr/ComicTranslateService.kt
+index f3fa3ad..383e973 100644
+--- a/app/src/main/java/dev/comictranslate/cr/ComicTranslateService.kt
++++ b/app/src/main/java/dev/comictranslate/cr/ComicTranslateService.kt
+@@ -39,7 +39,7 @@ class ComicTranslateService : Service() {
+         private const val CHANNEL = "cr_translation"
+         private const val NOTIFICATION_ID = 1904
+         private const val PREFS = "cr_translation_jobs_v05"
+-        private const val PAGE_PREFS = "cr_translation_details_v0926"
++        private const val PAGE_PREFS = "cr_translation_details_v0927"
+ 
+         fun pageDetails(context:Context,bookId:String,index:Int):String? =
+             context.getSharedPreferences(PAGE_PREFS,Context.MODE_PRIVATE)
+@@ -157,6 +157,7 @@ class ComicTranslateService : Service() {
+             check(sample.any {it in '\u0621'..'\u064A'}) {
+                 "فشل الفحص الداخلي لمترجم OPUS: لم ينتج نصًا عربيًا"
+             }
++            val typeface=resources.getFont(R.font.noto_sans_arabic_regular)
+             for(i in 0 until book.count) {
+                 if(cancelled.get() || Thread.currentThread().isInterrupted)break
+                 val done=doneFile(book,i)
+@@ -166,9 +167,9 @@ class ComicTranslateService : Service() {
+                 var updatedImage=false
+                 try {
+                     val marker=if(done.exists())done.readText().trim() else ""
+-                    if(target.exists() && marker=="translated-v0926") {
++                    if(target.exists() && marker=="translated-v0927") {
+                         painted++
+-                    } else if(marker=="no-english-v0926") {
++                    } else if(marker=="no-english-v0927") {
+                         pagesWithoutEnglish++
+                     } else {
+                         val src=ComicLibrary.page(applicationContext,book,i,2600)
+@@ -188,14 +189,14 @@ class ComicTranslateService : Service() {
+                             if(result.detected==0) {
+                                 if(result.failed>0 || result.unassignedEnglish>0 || target.exists())throw IllegalStateException(
+                                     result.firstFailure?:"توجد فقاعة محتملة لم يقرأها OCR")
+-                                writeMarker(done,"no-english-v0926")
++                                writeMarker(done,"no-english-v0927")
+                                 pagesWithoutEnglish++
+                             } else if(result.translated==0) {
+                                 throw IllegalStateException(
+                                     "تم العثور على "+result.detected+" نصوص، لكن لم تنجح أي ترجمة. "+
+                                     (result.firstFailure?:"تحقق من محرك OPUS"))
+                             } else {
+-                                val picture=BubbleTextRenderer.render(src,result.candidates)
++                                val picture=BubbleTextRenderer.render(src,result.candidates,typeface,analyzer::hasEnglishInk)
+                                 try {
+                                     pageDetail+="، رسم "+picture.painted+"، مرفوض "+picture.skipped+
+                                         (if(picture.reasons.isEmpty())"" else " · "+
+@@ -224,7 +225,7 @@ class ComicTranslateService : Service() {
+                                     if(cancelled.get() || Thread.currentThread().isInterrupted)break
+                                     writePng(picture.bitmap,target)
+                                     updatedImage=true
+-                                    writeMarker(done,if(complete)"translated-v0926" else "partial-v0926")
++                                    writeMarker(done,if(complete)"translated-v0927" else "partial-v0927")
+                                     // A partially painted PNG is available
+                                     // for reading, but is NOT a fully translated page.
+                                     if(complete)painted++ else {
+@@ -326,7 +327,7 @@ class ComicTranslateService : Service() {
+     }
+ 
+     private fun directory(book:ComicBook):File =
+-        File(filesDir,"translated_v0926/"+book.id.replace(Regex("[^a-zA-Z0-9-]"),""))
++        File(filesDir,"translated_v0927/"+book.id.replace(Regex("[^a-zA-Z0-9-]"),""))
+             .apply {mkdirs()}
+     private fun translatedFile(book:ComicBook,index:Int)=
+         File(directory(book),"page-"+index+".png")
+diff --git a/app/src/main/java/dev/comictranslate/cr/DialogueOutputPolicy.kt b/app/src/main/java/dev/comictranslate/cr/DialogueOutputPolicy.kt
+new file mode 100644
+index 0000000..b5163f5
+--- /dev/null
++++ b/app/src/main/java/dev/comictranslate/cr/DialogueOutputPolicy.kt
+@@ -0,0 +1,67 @@
++package dev.comictranslate.cr
++
++internal object DialogueOutputPolicy {
++    private val letters=Regex("\\p{IsArabic}+")
++    private val latin=Regex("[A-Za-z]")
++    private val noise=Regex("[.…ـ_\\-]{5,}")
++    private val gaps=Regex("[ \\t]+")
++    private val untranslated=Regex("(?i)\\b[aeiou]{5,}\\b")
++    private val latinNames=linkedMapOf(
++        "Spider-Man" to "سبايدرمان", "Spider Man" to "سبايدرمان",
++        "Mary Jane" to "ماري جين", "Kingpin" to "كينغ بين",
++        "K.P." to "كينغ بين", "Electro" to "إلكترو",
++        "Osborn" to "أوزبورن", "Parker" to "باركر", "Bradley" to "برادلي",
++        "Peter" to "بيتر", "Harry" to "هاري", "Norman" to "نورمان"
++    )
++
++    fun prepareEnglish(source:String):String {
++        val smart=source.replace('’','\'')
++        val allCaps=smart.none {it in 'a'..'z'} && smart.count {it in 'A'..'Z'}>=4
++        val cased=if(allCaps)smart.lowercase(java.util.Locale.ROOT) else smart
++        var text=cased.replace(Regex("\\bi\\b"),"I")
++            .replace(Regex("(?i)\\bsuch a pinhead\\b"),"a fool")
++            .replace(Regex("(?i)\\b(?:hitting|pressing) the pause button on my cranium\\b"),"stopping myself from thinking")
++            .replace(Regex("(?i)\\bget myself into gear\\b"),"start taking this seriously")
++            .replace(Regex("(?i)\\bcome to grips with\\b"),"come to terms with")
++            .replace(Regex("(?i)\\bspidey\\b"),"Spider-Man")
++        if(allCaps) {
++            for(name in latinNames.keys) {
++                if(name=="K.P.")continue
++                text=text.replace(Regex("(?i)\\b"+Regex.escape(name)+"\\b"),name)
++            }
++            text=text.replace(Regex("(^|[.!?]\\s+)([a-z])")) { match ->
++                match.groupValues[1]+match.groupValues[2].uppercase(java.util.Locale.ROOT)
++            }
++        }
++        return text
++    }
++
++    fun normalize(source:String,raw:String):String? {
++        if(noise.containsMatchIn(raw) || untranslated.containsMatchIn(raw))return null
++        var text=gaps.replace(raw.trim()," ")
++        for((english,arabic) in latinNames) {
++            if(english.equals("K.P.",true)) {
++                text=text.replace(Regex("(?i)(?<![A-Za-z])K\\.P\\.(?![A-Za-z])"),arabic)
++            } else {
++                text=text.replace(Regex("(?i)\\b"+Regex.escape(english)+"\\b"),arabic)
++            }
++        }
++        // Only correct known literal renderings when the source contains that name.
++        if(Regex("(?i)\\bkingpin\\b").containsMatchIn(source)) {
++            text=text.replace(Regex("الملك\\s*\\(?توبن\\)?|الملك\\s*بين|(?<=برج )الملك"),"كينغ بين")
++        }
++        if(Regex("(?i)\\bspider[- ]man\\b").containsMatchIn(source)) {
++            text=text.replace(Regex("سبايدر[ -]+مان|الرجل العنكبوت"),"سبايدرمان")
++        }
++        text=text.replace('?', '؟').replace(',', '،').replace(';', '؛')
++        if(latin.containsMatchIn(text))return null
++        val content=letters.findAll(text).sumOf{word->word.value.count{it.isLetter()}}
++        val sourceLetters=source.count {it in 'a'..'z' || it in 'A'..'Z'}
++        if(content<1 || (sourceLetters>=20 && content<sourceLetters*.24))return null
++        val words=letters.findAll(text).map{it.value}.toList()
++        if(words.zipWithNext().zipWithNext().any { (a,b) ->
++            a.first==a.second && a.second==b.second
++        })return null
++        return text
++    }
++}
+diff --git a/app/src/main/java/dev/comictranslate/cr/HybridBalloonDetector.kt b/app/src/main/java/dev/comictranslate/cr/HybridBalloonDetector.kt
+index 8c57a59..bcb091d 100644
+--- a/app/src/main/java/dev/comictranslate/cr/HybridBalloonDetector.kt
++++ b/app/src/main/java/dev/comictranslate/cr/HybridBalloonDetector.kt
+@@ -35,6 +35,20 @@ internal class HybridBalloonDetector(source:Bitmap) {
+         if(first!=null && lines.all {geometric.match(it)?.id==first.id})candidates.add(first)
+         return candidates
+     }
++    fun isolatedCrop(source:Bitmap,bubble:BalloonMaskDetector.Bubble):Bitmap {
++        val bounds=bubble.bounds
++        val w=bounds.width()
++        val h=bounds.height()
++        val pixels=IntArray(w*h)
++        source.getPixels(pixels,0,w,bounds.left,bounds.top,w,h)
++        val paper=background(bubble) ?: android.graphics.Color.WHITE
++        for(i in pixels.indices) {
++            if(!contains(bubble,bounds.left+i%w,bounds.top+i/w))pixels[i]=paper
++        }
++        return Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888).apply {
++            setPixels(pixels,0,w,0,0,w,h)
++        }
++    }
+     fun textLikelihood(b:BalloonMaskDetector.Bubble)=detector(b).textLikelihood(raw(b))
+     fun background(b:BalloonMaskDetector.Bubble)=detector(b).background(raw(b))
+     fun contains(b:BalloonMaskDetector.Bubble,x:Int,y:Int)=detector(b).contains(raw(b),x,y)
+diff --git a/app/src/main/java/dev/comictranslate/cr/ResilientPageTranslator.kt b/app/src/main/java/dev/comictranslate/cr/ResilientPageTranslator.kt
+index d3669a1..281703f 100644
+--- a/app/src/main/java/dev/comictranslate/cr/ResilientPageTranslator.kt
++++ b/app/src/main/java/dev/comictranslate/cr/ResilientPageTranslator.kt
+@@ -80,8 +80,7 @@ class ResilientPageTranslator(
+             if(cancelled())throw CancellationException("أُلغيت الترجمة")
+             val bounds=bubble.bounds
+             try {
+-                val crop=Bitmap.createBitmap(bitmap,bounds.left,bounds.top,
+-                    bounds.width(),bounds.height())
++                val crop=detector.isolatedCrop(bitmap,bubble)
+                 try {
+                     val factor=(1100f/maxOf(crop.width,crop.height)).coerceIn(1f,4f)
+                     val large=if(factor>1.1f)Bitmap.createScaledBitmap(crop,
+@@ -158,8 +157,7 @@ class ResilientPageTranslator(
+             filtered.sortWith(compareBy<OcrRegion>{it.boundingBox.centerY()}.thenBy{it.boundingBox.left})
+             inkBounds[Rect(left,top,right,bottom)]=filtered.map {Rect(it.boundingBox)}
+             val lineText=filtered.joinToString(" ") {normalized(it.english)}
+-            val bounds=items.first().bubble.bounds
+-            val crop=Bitmap.createBitmap(bitmap,bounds.left,bounds.top,bounds.width(),bounds.height())
++            val crop=detector.isolatedCrop(bitmap,items.first().bubble)
+             val specialist=try {normalized(ocr.readDialogue(crop))}
+                 catch(e:Exception){android.util.Log.w("CR-OCR","Baberu fallback",e);""}
+                 catch(e:OutOfMemoryError){""}
+@@ -213,7 +211,8 @@ class ResilientPageTranslator(
+ 
+     private val grunt=Regex("(?:N+Y+|[AEU]+)R+G+H*")
+     private val invalidTranslation=setOf(WarningCode.EMPTY_OUTPUT,WarningCode.NON_ARABIC_OUTPUT,
+-        WarningCode.UNTRANSLATED_ENGLISH,WarningCode.UNSUPPORTED_SOURCE_SCRIPT)
++        WarningCode.UNSUPPORTED_SOURCE_SCRIPT,WarningCode.HIDDEN_CONTROL_CHARACTERS,
++        WarningCode.POSSIBLE_SEMANTIC_MISMATCH)
+ 
+     private fun translatePart(
+         part:String,cancelled:()->Boolean,depth:Int=0
+@@ -231,9 +230,12 @@ class ResilientPageTranslator(
+                 emptySet(),"CR-local-vocalization"))
+         }
+ 
+-        val output=Tasks.await(bot.translate(part))
+-        if(output.arabic.any {it in '\u0621'..'\u064A'} &&
+-            output.warnings.none {it in invalidTranslation})return listOf(output)
++        val output=Tasks.await(bot.translate(DialogueOutputPolicy.prepareEnglish(part)))
++        val polished=DialogueOutputPolicy.normalize(part,output.arabic)
++        if(polished!=null && output.warnings.none {it in invalidTranslation}) {
++            return listOf(output.copy(arabic=polished,
++                warnings=output.warnings-WarningCode.UNTRANSLATED_ENGLISH))
++        }
+ 
+         val words=part.trim().split(Regex("\\s+"))
+         check(depth<2 && words.size>=6) {"تعذرت ترجمة إحدى جمل الفقاعة"}
+@@ -273,5 +275,17 @@ class ResilientPageTranslator(
+ 
+     fun verifyPage(bitmap:Bitmap):List<OcrRegion> = ocr.pageEvidence(bitmap)
+ 
++    fun hasEnglishInk(bitmap:Bitmap):Boolean {
++        val ratio=(760f/maxOf(bitmap.width,bitmap.height)).coerceIn(1f,2.5f)
++        val enlarged=if(ratio>1.15f)Bitmap.createScaledBitmap(bitmap,
++            (bitmap.width*ratio).toInt(),(bitmap.height*ratio).toInt(),true) else bitmap
++        return try {
++            ocr.recognizeFocused(enlarged).any {
++                val letters=it.english.count {c -> c in 'A'..'Z' || c in 'a'..'z'}
++                (letters>=3 && it.confidence>=.53f) || (letters==2 && it.confidence>=.82f)
++            }
++        } finally {if(enlarged!==bitmap)enlarged.recycle()}
++    }
++
+     override fun close()=ocr.close()
+ }
+diff --git a/app/src/test/java/dev/comictranslate/cr/BalloonInkRestoreTest.kt b/app/src/test/java/dev/comictranslate/cr/BalloonInkRestoreTest.kt
+new file mode 100644
+index 0000000..7b795f2
+--- /dev/null
++++ b/app/src/test/java/dev/comictranslate/cr/BalloonInkRestoreTest.kt
+@@ -0,0 +1,51 @@
++package dev.comictranslate.cr
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class BalloonInkRestoreTest {
++    @Test fun restoresGradientAcrossTheWholeGlyphAndKeepsItsOutline() {
++        val width=32
++        val height=21
++        val original=IntArray(width*height){i ->
++            val x=i%width
++            val y=i/width
++            rgb(172+x+y,194+x/2+y,219+x/3)
++        }
++        val withInk=original.copyOf()
++        val inside=BooleanArray(original.size){it%width in 2..29}
++        val line=BooleanArray(original.size){it/width in 3..17 && it%width in 5..26}
++        val ink=withInk.indices.filter {i -> i/width in 6..13 && i%width in 11..16}
++        for(i in ink) {
++            val value=withInk[i]
++            withInk[i]=if(i%width in 11..12)rgb(
++                ((value ushr 16) and 255)-9,((value ushr 8) and 255)-9,(value and 255)-9
++            ) else rgb(21,27,33)
++        }
++        val outside=width*10+1
++        withInk[outside]=rgb(25,29,33)
++        val result=BalloonInkRestore.clean(withInk,width,height,inside,line,original[width*10+14])
++        assertTrue(result.removed>=ink.size)
++        assertEquals(withInk[outside],result.pixels[outside])
++        assertTrue(ink.all {i -> channelError(original[i],result.pixels[i])<=2})
++        assertTrue(withInk.indices.filter {it !in ink}.all {i -> channelError(withInk[i],result.pixels[i])<=2})
++    }
++
++    @Test fun restoresLightInkOnDarkPaper() {
++        val paper=rgb(52,53,60)
++        val image=IntArray(120){paper}
++        image[33]=rgb(222,223,231)
++        image[34]=rgb(73,74,82)
++        val mask=BooleanArray(image.size){true}
++        val result=BalloonInkRestore.clean(image,12,10,mask,mask,paper)
++        assertEquals(paper,result.pixels[33])
++        assertEquals(paper,result.pixels[34])
++        assertEquals(2,result.removed)
++    }
++
++    private fun rgb(r:Int,g:Int,b:Int)=0xff000000.toInt() or (r shl 16) or (g shl 8) or b
++    private fun channelError(a:Int,b:Int)=listOf(16,8,0).maxOf {
++        kotlin.math.abs(((a ushr it) and 255)-((b ushr it) and 255))
++    }
++}
+diff --git a/app/src/test/java/dev/comictranslate/cr/DialogueOutputPolicyTest.kt b/app/src/test/java/dev/comictranslate/cr/DialogueOutputPolicyTest.kt
+new file mode 100644
+index 0000000..bdd271b
+--- /dev/null
++++ b/app/src/test/java/dev/comictranslate/cr/DialogueOutputPolicyTest.kt
+@@ -0,0 +1,33 @@
++package dev.comictranslate.cr
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++import org.junit.Test
++
++class DialogueOutputPolicyTest {
++    @Test fun restoresSentenceCaseAndExplainsCommonIdiomsForTheTranslator() {
++        assertEquals("I have been a fool.",
++            DialogueOutputPolicy.prepareEnglish("I HAVE BEEN SUCH A PINHEAD."))
++        assertEquals("I ran out of Kingpin's tower. Help!",
++            DialogueOutputPolicy.prepareEnglish("I RAN OUT OF KINGPIN’S TOWER. HELP!"))
++    }
++
++    @Test fun localizesKnownNamesAndArabicPunctuation() {
++        assertEquals("أين بيتر باركر، وهل رأى كينغ بين؟",
++            DialogueOutputPolicy.normalize("Where is Peter Parker, and did he see Kingpin?",
++                "أين Peter Parker, وهل رأى Kingpin?"))
++    }
++
++    @Test fun rejectsUnreadableMixedOrLoopingOutput() {
++        assertNull(DialogueOutputPolicy.normalize("A complete thought", "هذا Treegey"))
++        assertNull(DialogueOutputPolicy.normalize("What are you going to say",
++            "هذا نص عربي ………………………"))
++        assertNull(DialogueOutputPolicy.normalize("What are you going to say",
++            "إنه إنه إنه كلام طويل"))
++    }
++
++    @Test fun preservesARealPauseAndKeepsTermsOutsideItsSourceUnchanged() {
++        assertEquals("ممم... أين الملك؟",
++            DialogueOutputPolicy.normalize("Um... where is the king?", "ممم... أين الملك?"))
++    }
++}
