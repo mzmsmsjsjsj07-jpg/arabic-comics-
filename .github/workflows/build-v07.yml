@@ -1,9 +1,9 @@
-name: Build CR ComicBot v0.9.28 Android APK
+name: Build CR ComicBot v0.9.29 Android APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [main, fix/comicbot-crash-and-balloon-bounds]
+    branches: [main, fix/comicbot-decoder-startup]
     paths:
       - 'CR-ComicBot-UI-0.2.0-Android-Source.zip'
       - 'ci/**'
@@ -221,15 +221,28 @@ jobs:
           install -Dm644 ci/fonts/NotoSansArabic-OFL.txt workspace/ComicBotCrAndroid/app/src/main/assets/licenses/NotoSansArabic-OFL.txt
       - name: Reduce translation memory usage and anchor Arabic to the source balloon
         run: python3 ci/v0928_stability.py workspace/ComicBotCrAndroid
+      - name: Bound decoder waits and start processing the original chapter directly
+        run: python3 ci/v0929_startup.py workspace/ComicBotCrAndroid
       - name: Add Android OCR integration regression tests
         run: python ci/android_ocr_test_setup.py workspace/ComicBotCrAndroid
       - name: Restore offline OPUS model cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: workspace/ComicBotCrAndroid/app/src/main/assets/opus
           key: cr-opusmt-en-ar-3d397e6-bundled-v1
       - name: Bundle offline model in APK
         run: python3 ci/v05_model_assets.py workspace/ComicBotCrAndroid
+      - name: Optimize OPUS decoder and verify equivalent output
+        shell: bash
+        run: |
+          python -m pip install --quiet --disable-pip-version-check onnx==1.19.1 onnxruntime==1.23.2 sentencepiece==0.2.1
+          root=workspace/ComicBotCrAndroid
+          path="$root/app/src/main/assets/opus"
+          optimized="$RUNNER_TEMP/cr-last-token-decoder.onnx"
+          python ci/opus_last_logits.py "$path/decoder_model_quantized.onnx" "$optimized"
+          python ci/compare_opus_logits.py "$path" "$optimized"
+          mv "$optimized" "$path/decoder_model_quantized.onnx"
+          python ci/v05_model_assets.py "$root"
       - name: Verify OPUS translates English into Arabic
         shell: bash
         run: |
@@ -262,7 +275,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           retention-days: 3
-          name: CR-v0928-compiled-source-review
+          name: CR-v0929-compiled-source-review
           path: |
             workspace/ComicBotCrAndroid/app/src/main/java/dev/comictranslate/cr
             workspace/ComicBotCrAndroid/comicbot/src/main/java/dev/comictranslate/bot
@@ -303,16 +316,16 @@ jobs:
             echo "::warning::No persistent signing key configured; this build uses an alternate package ID and test signing key."
           fi
           "$tools/zipalign" -P 16 -f 4 "$src" "$RUNNER_TEMP/cr-aligned.apk"
-          "$tools/apksigner" sign --ks "$ks" --ks-key-alias cr-release --ks-pass env:CR_KEYSTORE_PASSWORD --key-pass env:CR_KEYSTORE_PASSWORD --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --out dist/CR-ComicBot-v0.9.28.apk "$RUNNER_TEMP/cr-aligned.apk"
-          "$tools/apksigner" verify --verbose --print-certs --min-sdk-version 26 dist/CR-ComicBot-v0.9.28.apk | tee dist/signature-verification.txt
-          "$tools/zipalign" -c -P 16 4 dist/CR-ComicBot-v0.9.28.apk
-          "$tools/aapt" dump badging dist/CR-ComicBot-v0.9.28.apk | tee dist/package-info.txt
-          "$tools/aapt" dump xmltree dist/CR-ComicBot-v0.9.28.apk AndroidManifest.xml > dist/manifest-info.txt
-          grep -q "versionCode='35'" dist/package-info.txt
-          grep -q "versionName='0.9.28'" dist/package-info.txt
+          "$tools/apksigner" sign --ks "$ks" --ks-key-alias cr-release --ks-pass env:CR_KEYSTORE_PASSWORD --key-pass env:CR_KEYSTORE_PASSWORD --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --out dist/CR-ComicBot-v0.9.29.apk "$RUNNER_TEMP/cr-aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs --min-sdk-version 26 dist/CR-ComicBot-v0.9.29.apk | tee dist/signature-verification.txt
+          "$tools/zipalign" -c -P 16 4 dist/CR-ComicBot-v0.9.29.apk
+          "$tools/aapt" dump badging dist/CR-ComicBot-v0.9.29.apk | tee dist/package-info.txt
+          "$tools/aapt" dump xmltree dist/CR-ComicBot-v0.9.29.apk AndroidManifest.xml > dist/manifest-info.txt
+          grep -q "versionCode='36'" dist/package-info.txt
+          grep -q "versionName='0.9.29'" dist/package-info.txt
           if grep -q 'E: instrumentation' dist/manifest-info.txt; then echo "Unexpected instrumentation"; exit 1; fi
           if grep -q 'application-debuggable' dist/package-info.txt; then echo "Unexpected debuggable build"; exit 1; fi
-          sha256sum dist/CR-ComicBot-v0.9.28.apk > dist/SHA256SUMS.txt
+          sha256sum dist/CR-ComicBot-v0.9.29.apk > dist/SHA256SUMS.txt
           rm -f "$ks"
       - name: Verify bundled offline OCR assets
         shell: bash
@@ -320,7 +333,7 @@ jobs:
           python - <<'PY'
           import zipfile
           from pathlib import Path
-          apk=Path("dist/CR-ComicBot-v0.9.28.apk")
+          apk=Path("dist/CR-ComicBot-v0.9.29.apk")
           required=["assets/bubblepop/model.onnx","assets/models/det/inference.onnx","assets/models/rec/inference.onnx",
                     "assets/models/rec/inference.yml","assets/baberu/vision_int4.onnx",
                     "assets/baberu/decoder_prefill_int8.onnx","assets/baberu/decoder_step_int8.onnx",
@@ -335,7 +348,7 @@ jobs:
         shell: bash
         run: |
           {
-            echo '### CR 0.9.28 build verification'
+            echo '### CR 0.9.29 build verification'
             echo 'Compilation, unit tests, signing and offline asset verification passed.'
             echo 'APK delivery is separate; artifact storage may be exhausted.'
             echo '~~~'
@@ -350,8 +363,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           retention-days: 3
-          name: CR-ComicBot-v0.9.28-stable-APK
-          path: dist/CR-ComicBot-v0.9.28.apk
+          name: CR-ComicBot-v0.9.29-stable-APK
+          path: dist/CR-ComicBot-v0.9.29.apk
           if-no-files-found: error
       - name: Upload isolated test APK
         id: test_upload
@@ -360,8 +373,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           retention-days: 3
-          name: CR-ComicBot-v0.9.28-TEST-ONLY-APK
-          path: dist/CR-ComicBot-v0.9.28.apk
+          name: CR-ComicBot-v0.9.29-TEST-ONLY-APK
+          path: dist/CR-ComicBot-v0.9.29.apk
           if-no-files-found: error
       - name: Deliver verified APK via private prerelease if Actions storage fails
         if: steps.stable_upload.outcome == 'failure' || steps.test_upload.outcome == 'failure'
@@ -371,11 +384,11 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true
-          tag="cr-v0.9.28-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          tag="cr-v0.9.29-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           mode="$(cat dist/signing-mode.txt)"
-          gh release create "$tag" dist/CR-ComicBot-v0.9.28.apk dist/SHA256SUMS.txt dist/signing-mode.txt \
+          gh release create "$tag" dist/CR-ComicBot-v0.9.29.apk dist/SHA256SUMS.txt dist/signing-mode.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "CR ComicBot 0.9.28 ($GITHUB_RUN_ID)" \
+            --title "CR ComicBot 0.9.29 ($GITHUB_RUN_ID)" \
             --notes "Verified build; delivery fallback. Signing: $mode. Full Issue 11 Android translation not verified."
           url="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url --jq .url)"
           printf '\nAPK delivery: %s\n' "$url" >> "$GITHUB_STEP_SUMMARY"
@@ -385,7 +398,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           retention-days: 3
-          name: CR-v0928-OCR-regression
+          name: CR-v0929-OCR-regression
           path: audit/ocr-regression.json
           if-no-files-found: warn
       - name: Upload installation diagnostics
@@ -394,7 +407,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           retention-days: 3
-          name: CR-v0928-installation-diagnostics
+          name: CR-v0929-installation-diagnostics
           path: dist/*.txt
           if-no-files-found: warn
       - name: Run real Android offline OCR and balloon tests
@@ -408,7 +421,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           retention-days: 3
-          name: CR-v0928-Android-regression
+          name: CR-v0929-Android-regression
           path: |
             audit/emulator.log
             audit/device-log.txt
