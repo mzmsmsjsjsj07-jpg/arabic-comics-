@@ -6,6 +6,7 @@ app=root/"app"
 test=app/"src/androidTest/java/dev/comictranslate/cr/OfflineOcrDeviceTest.kt"
 test.parent.mkdir(parents=True,exist_ok=True)
 shutil.copyfile("ci/OfflineOcrDeviceTest.kt",test)
+shutil.copyfile("ci/Issue11ServiceProbe.kt",test.with_name("Issue11ServiceProbe.kt"))
 assets=app/"src/androidTest/assets"
 assets.mkdir(parents=True,exist_ok=True)
 font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",28)
