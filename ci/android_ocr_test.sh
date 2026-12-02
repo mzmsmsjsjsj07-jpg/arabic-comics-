@@ -7,6 +7,21 @@ sdkmanager="$(find "$sdk/cmdline-tools" -type f -name sdkmanager | sort -V | tai
 avdmanager="$(dirname "$sdkmanager")/avdmanager"
 test -e /dev/kvm || { echo "::error::KVM unavailable; Android instrumentation not verified"; exit 1; }
 sudo chmod a+rw /dev/kvm
+# This is an ephemeral hosted runner. Keep the one NDK needed for JNI and
+# discard completed build intermediates before the emulator allocates userdata.
+ndk="$(find "$sdk/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+test -f "$ndk/build/cmake/android.toolchain.cmake"
+case "${RUNNER_ENVIRONMENT:-}" in
+  github-hosted)
+    for unused in "$sdk"/ndk/*; do
+        if [ -d "$unused" ] && [ "$unused" != "$ndk" ]; then sudo rm -rf -- "$unused"; fi
+    done
+    rm -rf -- "$GITHUB_WORKSPACE/paddle-v6-sdk" \
+        "$GITHUB_WORKSPACE/workspace/ComicBotCrAndroid/app/build" \
+        "$GITHUB_WORKSPACE/workspace/ComicBotCrAndroid/comicbot/build"
+    ;;
+esac
+df -h "$RUNNER_TEMP"
 "$sdkmanager" --sdk_root="$sdk" 'emulator' 'platform-tools' 'system-images;android-35;google_apis;x86_64'
 # Keep avdmanager and emulator on the same explicit per-job user directory.
 export ANDROID_USER_HOME="$RUNNER_TEMP/cr-android-user"
@@ -57,8 +72,6 @@ timeout -k 2s 15s adb shell svc wifi disable
 timeout -k 2s 15s adb shell svc data disable
 cd "$GITHUB_WORKSPACE/workspace/ComicBotCrAndroid"
 echo "Building the emulator's x86_64 SentencePiece library"
-ndk="$(find "$sdk/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
-test -f "$ndk/build/cmake/android.toolchain.cmake"
 git clone --quiet --depth 1 --branch v0.2.1 https://github.com/google/sentencepiece.git "$RUNNER_TEMP/cr-test-sentencepiece"
 cmake -S comicbot/native-source -B "$RUNNER_TEMP/cr-test-spm" \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
