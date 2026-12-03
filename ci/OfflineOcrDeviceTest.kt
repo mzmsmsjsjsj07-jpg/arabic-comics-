@@ -41,6 +41,31 @@ class OfflineOcrDeviceTest {
         } finally {bitmap.recycle()}
     }
 
+
+    @Test fun paddleTerminatesOversizedInferenceAndReleasesItsSession() {
+        val bitmap=fixture("ocr-page.png")
+        val large=Bitmap.createScaledBitmap(bitmap,1280,1280,true)
+        try {
+            check(org.opencv.android.OpenCVLoader.initLocal())
+            kotlinx.coroutines.runBlocking {
+                val engine=com.paddle.ocr.PaddleOCR.create(
+                    target, com.paddle.ocr.PaddleOCRConfig(),
+                    com.paddle.ocr.EngineConfig(numThreads=2,inferenceTimeoutMs=1)
+                )
+                try {
+                    val failure=runCatching { engine.recognize(large) }.exceptionOrNull()
+                    assertTrue("Expected an OCR deadline, got " + failure,
+                        failure is com.paddle.ocr.engine.OcrInferenceTimeout)
+                } finally {
+                    engine.release()
+                }
+            }
+        } finally {
+            large.recycle()
+            bitmap.recycle()
+        }
+    }
+
     @Test fun baberuRunsDirectlyWithoutPaddleFallback() {
         val bitmap=fixture("ocr-dialogue.png")
         try {
