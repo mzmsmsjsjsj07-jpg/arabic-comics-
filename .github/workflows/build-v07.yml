@@ -323,7 +323,7 @@ jobs:
           "$tools/zipalign" -c -P 16 4 dist/CR-ComicBot-v0.9.30.apk
           "$tools/aapt" dump badging dist/CR-ComicBot-v0.9.30.apk | tee dist/package-info.txt
           "$tools/aapt" dump xmltree dist/CR-ComicBot-v0.9.30.apk AndroidManifest.xml > dist/manifest-info.txt
-          grep -q "versionCode='36'" dist/package-info.txt
+          grep -q "versionCode='37'" dist/package-info.txt
           grep -q "versionName='0.9.30'" dist/package-info.txt
           if grep -q 'E: instrumentation' dist/manifest-info.txt; then echo "Unexpected instrumentation"; exit 1; fi
           if grep -q 'application-debuggable' dist/package-info.txt; then echo "Unexpected debuggable build"; exit 1; fi
