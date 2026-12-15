@@ -11,7 +11,7 @@ def edit(file,pairs):
     p.write_text(s)
 edit("BalloonMaskDetector.kt",[
 ("class BalloonMaskDetector(source: Bitmap)","class BalloonMaskDetector(source: Bitmap, useNeural:Boolean=true)"),
-("private val colorPixels: IntArray","private val colorPixels: IntArray\n    private var neuralMaskUsed=false"),
+("private val colorPixels: IntArray","private val colorPixels: IntArray\n    private var neuralMaskUsed=false\n    internal val usedNeuralMask:Boolean get()=neuralMaskUsed"),
 ("val neural=NeuralBalloonEngine.active.get()?.mask(source,w,h)","val neural=if(useNeural)NeuralBalloonEngine.active.get()?.mask(source,w,h) else null"),
 ("val mask=neural ?: ByteArray(w*h)","neuralMaskUsed=neural!=null\n        val mask=neural ?: ByteArray(w*h)"),
 ("""val r=median(colors.map{(it ushr 16) and 255})

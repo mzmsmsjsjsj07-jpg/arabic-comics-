@@ -2,6 +2,10 @@ package dev.comictranslate.bot.android
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.graphics.Rect
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
@@ -60,6 +64,17 @@ class EnglishPageOcr(context:Context):AutoCloseable {
         return r.width()*r.height().toFloat()/minOf(a.width()*a.height(),b.width()*b.height()).coerceAtLeast(1)
     }
 
+    private fun mergeEvidence(all:MutableList<OcrRegion>, candidate:OcrRegion) {
+        val i=all.indexOfFirst {old ->
+            overlap(old.boundingBox,candidate.boundingBox)>.68f &&
+                abs(old.boundingBox.centerY()-candidate.boundingBox.centerY())<=
+                    minOf(old.boundingBox.height(),candidate.boundingBox.height())*.5f
+        }
+        if(i<0) all.add(candidate)
+        else if(OcrEvidencePolicy.preferCandidate(all[i].english,all[i].confidence,
+            candidate.english,candidate.confidence)) all[i]=candidate
+    }
+
     @Synchronized fun pageEvidence(bitmap:Bitmap):List<OcrRegion> {
         val all=scan(bitmap).toMutableList()
         if(max(bitmap.width,bitmap.height)>1000) {
@@ -76,15 +91,7 @@ class EnglishPageOcr(context:Context):AutoCloseable {
                 val crop=Bitmap.createBitmap(bitmap,l,t,r-l,b-t)
                 try {
                     for(candidate in scan(crop,l,t)) {
-                        val i=all.indexOfFirst {old ->
-                            overlap(old.boundingBox,candidate.boundingBox)>.68f &&
-                                abs(old.boundingBox.centerY()-candidate.boundingBox.centerY())<=
-                                minOf(old.boundingBox.height(),candidate.boundingBox.height())*.5f
-                        }
-                        if(i<0)all.add(candidate)
-                        else if(candidate.confidence>all[i].confidence+.05f ||
-                            (candidate.english.length>all[i].english.length &&
-                            candidate.confidence>=all[i].confidence-.08f))all[i]=candidate
+                        mergeEvidence(all,candidate)
                     }
                 } finally {if(crop!==bitmap)crop.recycle()}
             }
@@ -93,7 +100,33 @@ class EnglishPageOcr(context:Context):AutoCloseable {
     }
     fun recognize(bitmap:Bitmap):Task<List<OcrRegion>> =
         Tasks.call(worker,Callable {pageEvidence(bitmap)})
-    fun recognizeFocused(bitmap:Bitmap):List<OcrRegion> = scan(bitmap)
+    /** Retry weak evidence with reverse polarity on bounded crops only. */
+    @Synchronized fun recognizeFocused(bitmap:Bitmap):List<OcrRegion> {
+        val original=scan(bitmap)
+        if(original.isNotEmpty() && original.all{it.confidence>=.75f})return original
+        if(bitmap.width.toLong()*bitmap.height>2_000_000L)return original
+        val inverted=try {Bitmap.createBitmap(bitmap.width,bitmap.height,Bitmap.Config.ARGB_8888)}
+            catch(_:OutOfMemoryError){return original}
+        try {
+            val paint=Paint().apply {
+                colorFilter=ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
+                    -1f,0f,0f,0f,255f, 0f,-1f,0f,0f,255f,
+                    0f,0f,-1f,0f,255f, 0f,0f,0f,1f,0f)))
+            }
+            Canvas(inverted).drawBitmap(bitmap,0f,0f,paint)
+            val result=original.toMutableList()
+            for(candidate in scan(inverted)) {
+                if(candidate.confidence>=.55f)mergeEvidence(result,candidate)
+            }
+            return result
+        } catch(e:java.util.concurrent.CancellationException){throw e}
+          catch(e:InterruptedException){throw e}
+          catch(e:Exception){
+            android.util.Log.w("CR-OCR","Reverse polarity fallback failed",e)
+            return original
+        } catch(_:OutOfMemoryError){return original}
+          finally {inverted.recycle()}
+    }
 
     /** The specialist receives only one balloon crop, never the full page. */
     @Synchronized fun readDialogue(bitmap:Bitmap):String {

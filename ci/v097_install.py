@@ -20,6 +20,10 @@ assets.mkdir(parents=True,exist_ok=True)
 shutil.copyfile(vendor/"LICENSE",assets/"PaddleOCR-LICENSE.txt")
 shutil.copyfile("ci/v097/EnglishPageOcr.kt",bot/"EnglishPageOcr.kt")
 shutil.copyfile("ci/v097/BaberuReader.kt",bot/"BaberuReader.kt")
+shutil.copyfile("ci/v097/OcrEvidencePolicy.kt",bot/"OcrEvidencePolicy.kt")
+policy_test=root/"app/src/test/java/dev/comictranslate/cr/OcrEvidencePolicyTest.kt"
+policy_test.parent.mkdir(parents=True,exist_ok=True)
+shutil.copyfile("ci/v097/OcrEvidencePolicyTest.kt",policy_test)
 # Use existing Kotlin/Android plugin and ONNX version. No ML Kit text dependency.
 g=root/"comicbot/build.gradle.kts"
 s=g.read_text()

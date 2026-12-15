@@ -8,7 +8,7 @@ internal class HybridBalloonDetector(source:Bitmap) {
     private val neural=if(NeuralBalloonEngine.active.get()!=null)try {
         BalloonMaskDetector(source,true)
     } catch(_:Exception){null} catch(_:OutOfMemoryError){null} else null
-    private val neuralBubbles=neural?.bubbles.orEmpty().filter {neural?.background(it)!=null}.map{it.copy(id=-it.id)}
+    private val neuralBubbles=neural?.takeIf{it.usedNeuralMask}?.bubbles.orEmpty().filter {neural?.background(it)!=null}.map{it.copy(id=-it.id)}
     private val neuralIds=neuralBubbles.map{it.id}.toHashSet()
     val bubbles=neuralBubbles+geometric.bubbles.filter {g->neuralBubbles.none {n->equivalent(g.bounds,n.bounds)}}
     private fun equivalent(a:Rect,b:Rect):Boolean {
