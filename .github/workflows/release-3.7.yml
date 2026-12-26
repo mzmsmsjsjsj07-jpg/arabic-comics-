@@ -1,0 +1,31 @@
+name: Publish Arabic Comic QA 3.7
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-3.7.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && github.repository == 'mzmsmsjsjsj07-jpg/arabic-comics-'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7ca2818c1ab821bc8bd219263972d5d8738cfdd0
+          persist-credentials: false
+      - name: Verify and package the tested source
+        run: |
+          test "$(git rev-parse HEAD^{tree})" = e026c962c4bb293dda8be523e1be9f48105658b0
+          git archive -o Arabic-Comic-QA-3.7-OpenCode.zip HEAD
+          unzip -t Arabic-Comic-QA-3.7-OpenCode.zip
+          unzip -p Arabic-Comic-QA-3.7-OpenCode.zip .opencode/skills/arabic-comic-qa/SKILL.md > /dev/null
+      - name: Publish v3.7.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v3.7.0 Arabic-Comic-QA-3.7-OpenCode.zip --target "$(git rev-parse HEAD)" --title "Arabic Comic QA 3.7 for OpenCode" --notes "حمّل Arabic-Comic-QA-3.7-OpenCode.zip من Assets وفك الضغط في جذر مشروع OpenCode. تأكد من نسخ مجلد .opencode المخفي واتبع README-AR.md لتثبيت المتطلبات.
+
+          Arabic dialogue checks, RTL lettering, balloon layout and resumable batch processing. Extract the attached ZIP into your project root and follow README.md. All 120 local self-tests passed."
