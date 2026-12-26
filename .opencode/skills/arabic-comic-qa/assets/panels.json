@@ -1,0 +1,83 @@
+{
+  "font_file": "fonts/Arabic.ttf",
+  "inventory": [
+    {
+      "id": "018",
+      "panels": {
+        "upper": {
+          "shape": "inscribed",
+          "box": [
+            10,
+            10,
+            790,
+            390
+          ]
+        },
+        "lower": {
+          "shape": "inscribed",
+          "box": [
+            10,
+            406,
+            790,
+            800
+          ]
+        }
+      },
+      "regions": [
+        "fx",
+        "line"
+      ],
+      "anchors": {
+        "fx": {
+          "kind": "sfx",
+          "panel": "upper",
+          "required": false,
+          "box": [
+            90,
+            94,
+            577,
+            330
+          ],
+          "shape": "inscribed"
+        },
+        "line": {
+          "kind": "bubble",
+          "panel": "lower",
+          "box": [
+            60,
+            440,
+            273,
+            610
+          ],
+          "shape": "ellipse",
+          "pad": 8,
+          "minimum": 18,
+          "maximum": 34,
+          "gap": 3,
+          "stroke": 0
+        }
+      }
+    }
+  ],
+  "pages": [
+    {
+      "id": "018",
+      "regions": [
+        {
+          "id": "line",
+          "src": "Where did he go?!",
+          "ar": "إلى أين ذهب؟!"
+        },
+        {
+          "id": "fx",
+          "action": "keep",
+          "reason": "Preserve the original decorative effect as requested"
+        }
+      ]
+    }
+  ],
+  "canvas": [
+    800,
+    820
+  ]
+}

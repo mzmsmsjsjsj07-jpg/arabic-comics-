@@ -1,0 +1,20 @@
+{
+  "mode": "text",
+  "glossary": {"Mira": ["ميرا"], "East Gate": ["البوابة الشرقية"]},
+  "inventory": [
+    {"id":"012", "regions":["b01","b02","c01","l01"]},
+    {"id":"013", "regions":["b01","b02"]}
+  ],
+  "pages": [
+    {"id":"012","regions":[
+      {"id":"b01","speaker":"Sam","src":"Mira, don't open the East Gate!","ar":"ميرا، لا تفتحي البوابة الشرقية!"},
+      {"id":"b02","speaker":"Mira","src":"Too late.","ar":"فات الأوان."},
+      {"id":"c01","src":"3 minutes earlier…","ar":"قبل ٣ دقائق…"},
+      {"id":"l01","action":"keep","reason":"Publisher logo outside the story"}
+    ]},
+    {"id":"013","regions":[
+      {"id":"b01","speaker":"Mira","src":"I thought you were…","ar":"ظننت أنك…"},
+      {"id":"b02","speaker":"Mira","src":"…dead.","ar":"…مِتّ."}
+    ]}
+  ]
+}

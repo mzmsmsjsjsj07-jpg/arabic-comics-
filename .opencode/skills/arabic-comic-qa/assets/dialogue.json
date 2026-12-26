@@ -1,0 +1,12 @@
+{
+ "mode":"text","require_address":true,
+ "cast":{"may":{"address":"f"},"peter":{"address":"m"}},
+ "inventory":[{"id":"p1","regions":["a","b","c","d"],
+   "turns":{"t1":{"speaker":"may","addressee":"peter"},"t2":{"speaker":"peter","addressee":"may"}}}],
+ "pages":[{"id":"p1","regions":[
+   {"id":"a","turn":"t1","src":"You've been very secretive lately, Peter.","ar":"أصبحتَ كتومًا جدًا في الآونة الأخيرة يا بيتر."},
+   {"id":"b","turn":"t1","src":"I thought it might have something to do with Ben, but it started before that…","ar":"ظننتُ أن للأمر علاقة ببن، لكنك بدأت تتغيّر قبل ذلك…"},
+   {"id":"c","turn":"t1","src":"Well, you know…","ar":"حسنًا، كما تعلم…"},
+   {"id":"d","turn":"t2","src":"You know me, Aunt May.","ar":"أنتِ تعرفينني يا عمتي ماي."}
+ ]}]
+}

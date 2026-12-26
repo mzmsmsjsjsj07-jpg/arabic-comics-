@@ -1,0 +1,12 @@
+[
+  {
+    "id":"p0001","verified":true,"chapter":"1","scene":"May addresses Peter.",
+    "panels":{"top":[0,0,600,400]},
+    "turns":{"s":{"speaker":"may","addressee":"peter","address":"m"}},
+    "items":[
+      {"id":"r","src":"Hello!","panel":"top","turn":"s","kind":"bubble",
+       "box":[165,124,435,226],"shape":"inscribed","flat":true,
+       "seed":[200,150],"minimum":20,"maximum":40,"pad":4,"gap":3}
+    ]
+  }
+]
